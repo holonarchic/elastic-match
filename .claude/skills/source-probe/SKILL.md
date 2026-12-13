@@ -80,6 +80,30 @@ Fill in every row. "Unknown" is an acceptable answer, as long as you say why.
 | Fragility | Public contract or internal app state (Next.js/Apollo, buildId per deploy)? What schema check the fetcher needs |
 | Refresh cadence | How often it changes and how to poll incrementally (sitemap `lastmod`, date params, monthly thread) |
 
+## Lessons from past probes (LinkedIn, 2026-12-13)
+
+How the LinkedIn browser probe went from blocked on every run to 206/206 posts. Apply these to any probe, browser routes most of all.
+
+**Debugging a block**
+- **The status code isn't the verdict; the content is.** LinkedIn served full search and job pages with HTTP 429 under a sign-in modal. Before calling a page blocked, check whether the data selector is in it. Record both facts for each block: status, and whether the content was present.
+- **Look at the failing page; don't guess.** In probe runs, leave the browser window open on failure until the owner closes it, screenshot every tab (`spikes/results/screens/`, git-ignored), and log each tab's URL and title. The owner's look plus the screenshot found both 429 patterns: content under a modal, and a redirect to the homepage when it's really walled. Note that the probe's results tab and its job tab are different tabs.
+- **Compare with the owner's own browser.** If a guest Chrome loads the page and the fetcher doesn't, compare what the two send. The hard-coded user agent claimed Chrome 131 while Chromium 160 ran, so it disagreed with the client hints. Never hard-code a user agent in a browser fetcher; log `browser.version` in recon.
+- **Rate limits tighten across runs close together.** Runs 1, 2 and 5 within about 25 minutes hit a 429 after 7 job pages, then 3, then on the search page. Keep a per-run table (time, where the block came, what was saved), and space retests out instead of reading one bad run as the site's limit.
+
+**Proving a route**
+- **Small, then real shape.** One clean 10-job run isn't proof. Run the profile's real search shape (every phrase × every search), capped per search (`--full`), and report navigations, the number of 429s, where the first block came, and posts with descriptions.
+- **Count requests per unique post.** Comparing 319 job pages with 206 posts exposed a fetcher that refetched jobs seen in an earlier search of the same run.
+- **When everything drops, print what the filter saw.** Indeed's 16/16 location drops came from routing "Vancouver, BC" to the US host. Log card locations before blaming the site.
+
+**Fetcher behaviour on a block**
+- **Keep what was already read.** On a block, save the cards already parsed (without descriptions; a later run fills them in), stop requesting, and still end the run `blocked` so `since` doesn't advance past posts that were never read.
+- **Retries are the owner's call.** A retry must be bounded (LinkedIn: one fresh tab after 10 s, then stop), documented in the module as an exception to "never retry harder", and covered by a test that counts requests.
+
+**Running probes from the session**
+- **Stream background output.** `python probe.py | tail` hides everything until the process exits, including "window left open" messages. Use `PYTHONUNBUFFERED=1` without `tail`, and check progress through the scratch DB (`count(*)`, `max(updated_at)`).
+- **A running process keeps the code it started with.** Edits apply to the next run only; say so when the owner is watching the window.
+- **Windows console:** one-off prints of page titles need `PYTHONIOENCODING=utf-8` (GBK crashes on characters like ™ or —).
+
 ## Step 5: Verdict
 
 - **Pass / conditional / fail**, with the one-line reason.
