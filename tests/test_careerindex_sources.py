@@ -423,7 +423,7 @@ def test_indeed_urls():
     assert "ca.indeed.com" in b("e", F(location="canada"), 0) and "ca.indeed.com" in b("e", F(location="CANADA"), 0)
     assert "uk.indeed.com" in b("e", F(location="UK"), 0) and "uk.indeed.com" in b("e", F(location="United Kingdom"), 0)
     u = b("e", F(location="Toronto, ON"), 0)
-    assert u.startswith("https://www.indeed.com/jobs?") and "l=Toronto%2C+ON" in u
+    assert u.startswith("https://ca.indeed.com/jobs?") and "l=Toronto%2C+ON" in u   # a province routes to ca
 
 
 @pytest.mark.parametrize("text,want", [("Just posted", TODAY), ("Today", TODAY), ("today", TODAY),
