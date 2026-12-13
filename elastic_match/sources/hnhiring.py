@@ -97,9 +97,16 @@ ITEMS_JS = r"""
 # For the probe: the child structure of the first 3 li (tag, class, 120 chars of text), two levels deep.
 STRUCTURE_JS = r"""
 () => {
+  const redact = el => {   // no HN usernames or email addresses in the dump
+    const c = el.cloneNode(true);
+    c.querySelectorAll('.user a, a[href*="user?id="]').forEach(a => { a.textContent = '<user>'; });
+    if (c.matches && c.matches('.user a, a[href*="user?id="]')) c.textContent = '<user>';
+    return (c.textContent || '').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>')
+      .trim().replace(/\s+/g, ' ').slice(0, 120);
+  };
   const desc = (el, depth) => Array.from(el.children).slice(0, 12).map(c => ({
     tag: c.tagName.toLowerCase(), cls: c.className && c.className.baseVal === undefined ? c.className : '',
-    text: (c.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+    text: redact(c),
     ...(depth > 1 && c.children.length ? {children: desc(c, depth - 1)} : {})}));
   return Array.from(document.querySelectorAll('ul.jobs > li')).slice(0, 3)
     .map(li => ({cls: li.className, children: desc(li, 2)}));
@@ -119,10 +126,24 @@ def parse_first_line(raw: str) -> dict:
             "location": parts[2] if len(parts) > 2 else "", "rest": parts[2:]}
 
 
+DATE_FORMATS = ("%Y-%m-%d", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y")
+
+
 def parse_relative_time(text: str, now: datetime | None = None) -> str:
-    """HN-style "about 4 hours ago" -> today, "3 days ago" -> 3 days back; unknown text -> today.
-    "a day" / "an hour" count as 1, and years count too, so an old post isn't dated today and kept
-    past the cutoff (careerindex knew only digits and minute..month)."""
+    """The post's date. hnhiring shows "about 16 hours ago" for the last day and an absolute date
+    ("2026-12-11") after that (probe 2026-12-13); both are read. "3 days ago" -> 3 days back, "a day" /
+    "an hour" count as 1, years count too; unknown text -> today."""
+    raw = (text or "").strip()
+    m = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", raw)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    for fmt in DATE_FORMATS[1:]:
+        try:
+            return datetime.strptime(re.sub(r"\s+", " ", raw.replace(".", "")), fmt).date().isoformat()
+        except ValueError:
+            pass
+    if raw.lower() == "yesterday":
+        return ci.ago(1, "day", now)
     s = re.sub(r"\ban?\s+(?=(minute|hour|day|week|month|year)\b)", "1 ", (text or "").lower().strip())
     for unit in ("minute", "hour"):
         if re.search(rf"(\d+)\s+{unit}", s):
@@ -146,14 +167,41 @@ def _domain(hrefs) -> str | None:
     return None
 
 
-def _post(first: str, raw_text: str, hrefs, when: str, page_url: str, now: datetime | None) -> dict | None:
-    """One post from its body's first line, text, links and relative age; None for SEEKING or headerless."""
+# "Who wants to be hired?" template lines, which also turn up in the hiring thread (probe 2026-12-13)
+SEEKER_LABELS = re.compile(r"^\s*(location|remote|willing to relocate|technologies|r[ée]sum[ée]|cv|email|contact)"
+                           r"\s*(/\s*cv\s*)?:", re.I | re.M)
+
+
+def is_seeker(first: str, text: str = "") -> bool:
+    """A job seeker's post, not a hiring one: "SEEKING | ...", a first line opening with "Location:" or
+    "Contact:", "seeking" in a first line with no "|", or no "|" and two or more seeker-template labels."""
+    line = (first or "").strip().split("\n")[0].strip()
+    if line.split("|")[0].strip().upper() == "SEEKING":
+        return True
+    if re.match(r"(location|contact)\s*:", line, re.I):
+        return True
+    if "|" in line:
+        return False
+    if re.search(r"\bseeking\b", line, re.I):
+        return True
+    head = "\n".join([first or "", *(text or "").split("\n")[:8]])
+    return len({m.group(1).lower() for m in SEEKER_LABELS.finditer(head)}) >= 2
+
+
+def _post(first: str, raw_text: str, hrefs, when: str, page_url: str, now: datetime | None,
+          skipped: dict | None = None) -> dict | None:
+    """One post from its body's first line, text, links and date; None for a seeker post or no header
+    (counted in `skipped` under "seeker" / "no_header")."""
     first = (first or "").strip()
-    if first.split("|")[0].strip().upper() == "SEEKING":
+    if is_seeker(first, raw_text):
+        if skipped is not None:
+            skipped["seeker"] = skipped.get("seeker", 0) + 1
         return None
     fl = parse_first_line(first)
     company, title = fl["company"], fl["title"]
     if not company:
+        if skipped is not None:
+            skipped["no_header"] = skipped.get("no_header", 0) + 1
         return None
     frag = slugify(f"{company}-{title}")
     combined = f"{title} {raw_text}"
@@ -180,12 +228,13 @@ def parse_postings(html: str, page_url: str, now: datetime | None = None) -> lis
     return out
 
 
-def posts_from_items(items: list[dict], page_url: str, now: datetime | None = None) -> list[dict]:
+def posts_from_items(items: list[dict], page_url: str, now: datetime | None = None,
+                     skipped: dict | None = None) -> list[dict]:
     """Every post from ITEMS_JS's trimmed li fields (browser path)."""
     out = []
     for it in items or []:
         p = _post(it.get("first", ""), (it.get("text") or "").strip(), it.get("links") or [], it.get("when", ""),
-                  page_url, now)
+                  page_url, now, skipped)
         if p:
             out.append(p)
     return out
@@ -221,8 +270,8 @@ def _store(posts: list[dict], profile, cutoff, cap, t: br.Tally, run_id) -> None
         if t.kept >= cap:
             t.notes.append(f"stopped at max_results {cap}")
             break
-        if cutoff and p["posted_at"] < cutoff:   # skipped, not a stop: the page order isn't pinned yet
-            continue
+        if cutoff and p["posted_at"] < cutoff:   # newest first (probe 2026-12-13), but the whole month is one
+            continue                             # page already read, so skipping costs nothing and needs no order
         t.fetched += 1
         m = profile.include(p["title"], p["location_text"])
         if not m.keep:
@@ -304,7 +353,11 @@ def _fetch_browser(profile, cutoff, cap, t: br.Tally, run_id, conn) -> str:
             except PWTimeout:
                 raise SchemaChanged(f"no ul.jobs list on {page_url}") from None
             items = _read_items(page)
-            _store(posts_from_items(items, page_url), profile, cutoff, cap, t, run_id)
+            skipped: dict = {}
+            posts = posts_from_items(items, page_url, skipped=skipped)
+            if skipped:
+                t.notes.append(", ".join(f"{n} {k.replace('_', ' ')} skipped" for k, n in sorted(skipped.items())))
+            _store(posts, profile, cutoff, cap, t, run_id)
         except Blocked as e:
             conn.commit()
             raise Blocked(f"{e}; {t.kept} posts kept and saved before stopping") from e

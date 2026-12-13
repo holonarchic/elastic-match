@@ -295,3 +295,74 @@ def test_403_month_page_without_jobs_is_blocked(conn, browser):
                                 "/december-2026": (403, "Dec", "", [])})
     with pytest.raises(Blocked, match="403"):
         hnhiring.fetch(P, None, conn=conn, run_id="r")
+
+
+# --- dates and seeker posts as the 2026-12-13 run saw them --------------------------------------------
+
+@pytest.mark.parametrize("text,want", [
+    ("2026-12-11", "2026-12-11"), (" 2026-12-12 ", "2026-12-12"), ("about 16 hours ago", "2026-05-04"),
+    ("Dec 11, 2026", "2026-12-11"), ("11 December 2026", "2026-12-11"), ("yesterday", "2026-05-03"),
+])
+def test_absolute_and_relative_dates(text, want):
+    assert hnhiring.parse_relative_time(text, ANCHOR) == want
+
+
+@pytest.mark.parametrize("first,text,want", [
+    ("Location: Pune, India (UTC+5:30)\nRemote: Yes — seeking a paid frontend internship", "", True),
+    ("CONTACT: someone@example.com. Remote (China), comfortable overlapping US East Coast", "", True),
+    ("SEEKING | Work | Anywhere", "", True),
+    ("Remote: yes, seeking a backend role", "", True),
+    ("Full-stack developer, 5 years", "Location: Berlin\nRemote: Yes\nWilling to relocate: No\nTechnologies: Go", True),
+    ("Acme | Software Engineer | REMOTE (Canada)", "Location: Vancouver\nRemote: Yes", False),
+    ("Acme | seeking a senior engineer | Remote", "", False),
+    ("AgentHub | Customer Support Specialist | REMOTE (US only)", "", False),
+])
+def test_is_seeker(first, text, want):
+    assert hnhiring.is_seeker(first, text) is want
+
+
+def test_seekers_skipped_and_counted(conn, browser):
+    items = [*ITEMS,
+             {"cls": "job", "has_body": True, "has_user": True, "when": "2026-12-11",
+              "first": "Location: Pune, India (UTC+5:30)\nRemote: Yes — seeking a paid frontend internship",
+              "text": "Location: Pune, India\nRemote: Yes", "links": []},
+             {"cls": "job", "has_body": True, "has_user": True, "when": "2026-12-11",
+              "first": "CONTACT: someone@example.com. Remote (China)", "text": "x", "links": []}]
+    skipped = {}
+    got = hnhiring.posts_from_items(items, "https://hnhiring.com/december-2026", ANCHOR, skipped)
+    assert [p["company"] for p in got] == ["Acme", "Hidden Co", "Bold"]
+    assert skipped == {"seeker": 3}            # the SEEKING post in ITEMS plus the two template posts
+    browser["page"] = FakePage({"hnhiring.com": (200, "HNHIRING", "", HOME_LINKS),
+                                "/december-2026": (200, "Dec", "", items)})
+    out = hnhiring.fetch(P, None, conn=conn, run_id="r")
+    assert out["kept"] == 3 and "3 seeker skipped" in out["notes"]
+
+
+def test_dated_posts_skip_past_the_cutoff(conn, browser):
+    today = datetime.now(timezone.utc).date()
+    items = [dict(ITEMS[0], when="about 16 hours ago"),
+             dict(ITEMS[1], when=(today - timedelta(days=2)).isoformat()),
+             dict(ITEMS[3], when=(today - timedelta(days=20)).isoformat())]
+    browser["page"] = FakePage({"hnhiring.com": (200, "HNHIRING", "", HOME_LINKS),
+                                "/december-2026": (200, "Dec", "", items)})
+    out = hnhiring.fetch(P, (today - timedelta(days=7)).isoformat(), conn=conn, run_id="r")
+    assert (out["fetched"], out["kept"]) == (2, 2)
+    dates = sorted(r[0] for r in conn.execute("SELECT posted_at FROM posts WHERE source = 'hnhiring'"))
+    assert dates == [(today - timedelta(days=2)).isoformat(), today.isoformat()]
+
+
+def test_structure_dump_has_no_usernames_or_emails():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    try:
+        pw = sync_api.sync_playwright().start()
+        browser = pw.chromium.launch()
+    except Exception as e:  # noqa: BLE001
+        pytest.skip(f"no Chromium: {e}")
+    try:
+        page = browser.new_page()
+        page.set_content(MONTH_PAGE.replace("Python. Apply:", "Mail jobs@acme.example. Apply:"))
+        dump = str(page.evaluate(hnhiring.STRUCTURE_JS))
+    finally:
+        browser.close()
+        pw.stop()
+    assert "someuser" not in dump and "@" not in dump and "<user>" in dump and "<email>" in dump

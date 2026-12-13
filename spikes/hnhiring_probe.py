@@ -20,6 +20,17 @@ from elastic_match.sources import hnhiring
 
 NAME = "hnhiring"
 MAX_KEPT = 30
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+def redact(text: str) -> str:
+    """No email addresses in the results."""
+    return EMAIL.sub("<email>", text or "")
+
+
+def when_shape(w: str) -> str:
+    """'2026-12-11' -> '9999-99-99', 'about 16 hours ago' -> 'about 99 hours ago': one entry per format."""
+    return re.sub(r"\d", "9", re.sub(r"\d+", lambda m: "9" * min(len(m.group()), 4), w or ""))
 
 recon = {"robots": lib.robots("https://hnhiring.com", ["/", "/december-2026", "/november-2026"])}
 http = lib.CountingSession(delay=3, api_hosts=("hn.algolia.com",))
@@ -51,7 +62,11 @@ _read = hnhiring._read_items
 def read_items(page):
     items = _read(page)
     recon["li_structure_first3"] = page.evaluate(hnhiring.STRUCTURE_JS)
-    posts = hnhiring.posts_from_items(items, page.url)
+    skipped: dict = {}
+    posts = hnhiring.posts_from_items(items, page.url, skipped=skipped)
+    shapes: dict = {}
+    for i in items:
+        shapes[when_shape(i["when"])] = shapes.get(when_shape(i["when"]), 0) + 1
     prof = lib.load(lib.PROFILE)
     dates = [p["posted_at"] for p in posts]
     recon["month_page"] = {
@@ -59,12 +74,18 @@ def read_items(page):
         "with_body": sum(i["has_body"] for i in items), "with_user": sum(i["has_user"] for i in items),
         "with_when": sum(bool(i["when"]) for i in items), "first_line_empty": sum(not i["first"] for i in items),
         "first_line_no_pipe": sum(bool(i["first"]) and "|" not in i["first"] for i in items),
-        "seeking": sum(i["first"].split("|")[0].strip().upper() == "SEEKING" for i in items),
+        "seeking": sum(hnhiring.is_seeker(i["first"], i["text"]) for i in items),
+        "skipped": skipped,
+        "when_formats": shapes,     # every `when` format on the page, with counts
         "when_samples": [i["when"] for i in items[:8]],
-        "first_line_samples": [i["first"][:100] for i in items[:5]],
+        "first_line_samples": [redact(i["first"][:100]) for i in items[:5]],
+        "no_pipe_first_line_samples": [redact(i["first"][:80]) for i in items
+                                       if i["first"] and "|" not in i["first"]
+                                       and not hnhiring.is_seeker(i["first"], i["text"])][:8],
         "parsed_posts": len(posts),
         "posted_at_range": [min(dates, default=None), max(dates, default=None)],
         "newest_first": dates == sorted(dates, reverse=True),
+        "posted_at_by_day": {d: dates.count(d) for d in sorted(set(dates), reverse=True)},
         "with_resolved_domain": sum(bool(p["resolved_domain"]) for p in posts),
         "with_location": sum(bool(p["location"]) for p in posts),
         "duplicate_ids": len(posts) - len({p["url"] for p in posts}),
