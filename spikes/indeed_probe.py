@@ -10,7 +10,8 @@ Default (small): one phrase, max_results 10, logged out (1 page), two passes: (a
 --full: the profile's real search shape (every intent phrase x every search), max_results 10 per search,
 one run. Writes spikes/results/indeed_full_probe.json.
 
-Diagnostics: card locations and dates as the include rule saw them; every side-panel read (its step:
+Diagnostics: card locations, dates and pay as parsed, and for the first 3 cards their data-testids and
+text (to fix the date selector); every side-panel read (its step:
 ok / no_link / click_failed / navigated / stale / empty); on an empty panel, the counts of the panel
 selectors, the frames holding #jobDescriptionText, the URL, open tabs, and a screenshot
 (spikes/results/screens/indeed/); every job-page fallback (chars read or error); and a navigation summary.
@@ -35,6 +36,9 @@ SEARCHES = {"city": {"location": "Vancouver, BC"},
 MAX_SHOTS = 6
 # What might hold the job panel (current and older layouts); counted on every empty panel.
 PANEL_SELECTORS = {
+    "description_new": ".simple-job-description-html",
+    "description_heading": '[data-testid="vj-job-description-heading"]',
+    "viewjob_main": '[data-testid="viewjob-main-content"]',
     "description": "#jobDescriptionText",
     "description_wrap": ".jobsearch-JobComponent-description",
     "job_component": ".jobsearch-JobComponent",
@@ -51,7 +55,9 @@ PANEL_SELECTORS = {
 recon = {"robots": lib.robots("https://ca.indeed.com", ["/jobs", "/viewjob", "/cmp/"])}
 nav: list = []
 lib.patch_browser(NAME, nav)
-diag = {"card_locations": [], "cards_with_date": 0, "cards": 0, "panel": [], "job_page": [], "browser": None}
+diag = {"card_locations": [], "cards_with_date": 0, "cards_with_pay": 0, "cards": 0, "card_markup": [], "panel": [],
+        "job_page": [], "browser": None}
+CARD_SAMPLES = 3   # cards per pass whose data-testids and text are logged (to fix the date selector)
 
 _extract = indeed.extract_cards
 
@@ -60,7 +66,20 @@ def extract_cards(html):
     cards = _extract(html)
     diag["cards"] += len(cards)
     diag["cards_with_date"] += sum(c["posted_at"] is not None for c in cards)
+    diag["cards_with_pay"] += sum("pay" in c for c in cards)
     diag["card_locations"].extend(c["location"][:50] for c in cards)
+    if len(diag["card_markup"]) < CARD_SAMPLES:
+        s = indeed.br.soup(html)
+        for c in cards[:CARD_SAMPLES - len(diag["card_markup"])]:
+            a = s.select_one(f'a[data-jk="{c["jk"]}"]')
+            li = a.find_parent("li") if a is not None else None
+            if li is None:
+                continue
+            diag["card_markup"].append({
+                "posted_at": c["posted_at"], "pay": c.get("pay"),
+                "testids": [[e.get("data-testid"), " ".join(e.get_text(" ").split())[:80]]
+                            for e in li.select("[data-testid]")][:30],
+                "text": " ".join(li.get_text(" ").split())[:400]})
     return cards
 
 
@@ -79,7 +98,7 @@ def panel_state(page, jk) -> dict:
         frames = page.frames
         out["frames"] = len(frames)
         out["frames_with_description"] = [f.url[:100] for f in frames[1:]
-                                          if _count(f, PANEL_SELECTORS["description"])]
+                                          if any(_count(f, s) for s in indeed.DESCRIPTION_SELECTORS)]
         out["tabs_open"] = len(page.context.pages)
         out["viewport"] = page.viewport_size
     except Exception:  # noqa: BLE001
@@ -153,7 +172,7 @@ def run(label, prof) -> dict:
     for v in diag.values():
         if isinstance(v, list):
             v.clear()
-    diag["cards"] = diag["cards_with_date"] = 0
+    diag["cards"] = diag["cards_with_date"] = diag["cards_with_pay"] = 0
     n0 = len(nav)
     plan = indeed.br.searches(prof, NAME, None)
     conn = lib.scratch_db(f"{NAME}_{label}")
@@ -165,9 +184,11 @@ def run(label, prof) -> dict:
     res["job_page_reads"] = {"n": len(diag["job_page"]), "with_text": sum(bool(e.get("chars")) for e in diag["job_page"]),
                              "errors": sum("error" in e for e in diag["job_page"])}
     res["cards_with_date"] = f"{diag['cards_with_date']}/{diag['cards']}"
+    res["cards_with_pay"] = f"{diag['cards_with_pay']}/{diag['cards']}"
     print(label, res, flush=True)
     return {"searches": len(plan), "search_urls": [indeed.build_search_url(t, f, 0) for t, f in plan][:4],
             "fetch": res, "browser": diag["browser"], "card_locations": list(diag["card_locations"])[:60],
+            "card_markup": list(diag["card_markup"]),
             "panel_reads": list(diag["panel"]), "job_page_reads": list(diag["job_page"]),
             "measured": lib.measure(conn)}
 

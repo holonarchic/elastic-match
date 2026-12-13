@@ -79,7 +79,19 @@ def results(*cards):
     return f'<html><body><div id="mosaic-provider-jobcards"><ul>{"".join(cards)}</ul></div></body></html>'
 
 
+# Indeed's React Native Web job page (ca.indeed.com/viewjob, probe 2026-12-13), trimmed: generated
+# css-*/r-* classes, a heading, the description in .simple-job-description-html, and no #jobDescriptionText.
 def job_html(text):
+    return ('<html><body><div data-testid="viewjob-main-content" class="css-g5y9jx r-13awgt0">'
+            '<div class="css-g5y9jx"><h1 class="css-1qaijid">Software Developer</h1>'
+            '<div class="css-g5y9jx"><span>$90,000–$120,000 a year</span><span>Full-time</span></div></div>'
+            '<h4 data-testid="vj-job-description-heading" class="css-1qaijid r-1xnzce8">Full job description</h4>'
+            '<div class="css-g5y9jx r-1udh08x"><div class="react-native-html-content simple-job-description-html">'
+            f'<p>{text}</p></div></div>'
+            '<div data-testid="vj-rcv-flag-sentinel-jobDescriptionSeen"></div></div></body></html>')
+
+
+def old_job_html(text):
     return f'<html><body><div id="jobDescriptionText"><p>{text}</p></div></body></html>'
 
 
@@ -153,11 +165,12 @@ class Page:
         pass
 
     def query_selector(self, sel):
-        if sel == indeed.SELECTORS["inline_detail"]:
+        if sel in indeed.DESCRIPTION_SELECTORS:
             if "/viewjob" in self.url:
                 el = br.soup(self.content()).select_one(sel)
-                return El(self, text=el.get_text()) if el is not None else None
-            return El(self, text=self.panel_text) if self.panel_text else None
+                return El(self, text=el.get_text("\n")) if el is not None else None
+            # the side panel uses the new layout's markup
+            return El(self, text=self.panel_text) if self.panel_text and sel == indeed.DESCRIPTION_SELECTORS[0] else None
         if sel.startswith("a[data-jk="):
             return El(self, jk=sel.split('"')[1]) if br.soup(self.content()).select_one(sel) else None
         return None
@@ -296,3 +309,48 @@ def test_challenge_detection():
 
 def test_card_date_with_a_nested_label():
     assert indeed.extract_cards(results(card("a1")))[0]["posted_at"] is not None
+
+
+# --- the React Native Web layout (probe 2026-12-13) -------------------------------------------------
+
+def test_description_from_the_new_layout_only_the_description():
+    html = job_html("Build APIs").replace("<p>Build APIs</p>", "<p>Build APIs</p><ul><li>Python</li></ul>")
+    assert indeed.parse_inline_detail(html) == {"raw_text": "Build APIs\nPython"}   # no header, pay or heading
+
+
+def test_description_from_the_old_layout_still_works():
+    assert indeed.parse_inline_detail(old_job_html("Hi")) == {"raw_text": "Hi"}
+    assert indeed.parse_inline_detail("<html><body><div data-testid='viewjob-main-content'>x</div></body></html>") \
+        == {"raw_text": None}
+
+
+def test_job_page_in_the_old_layout_is_read(conn):
+    sp = Page({"start=0": results(card("a1")), "viewjob?jk=a1": old_job_html("Old layout")})
+    search(conn, sp)
+    assert posts(conn)["a1"]["description_text"] == "Old layout"
+
+
+@pytest.mark.parametrize("inner,want_days", [
+    ('<span data-testid="myJobsStateDate">Posted 3 days ago</span>', 3),
+    ('<div data-testid="jobsearch-dateLabel">Just posted</div>', 0),
+    ('<div class="css-g5y9jx r-1"><span>Posted</span><span>5 days ago</span></div>', 5),   # no testid: card text
+    ('<div class="css-g5y9jx">Employer active 2 days ago</div>', None),               # not a posting date
+    ('<div class="css-g5y9jx">30+ days ago</div>', None),
+    ('', None),
+])
+def test_card_dates_tolerate_the_new_markup(inner, want_days):
+    from datetime import datetime, timedelta, timezone
+    html = results(card("a1").replace('<span data-testid="myJobsStateDate"><span>Posted</span>3 days ago</span>', inner))
+    got = indeed.extract_cards(html)[0]["posted_at"]
+    assert got == (None if want_days is None else (datetime.now(timezone.utc) - timedelta(days=want_days)).date().isoformat())
+
+
+def test_card_pay_goes_to_comp_text(conn):
+    paid = card("a1").replace("</div></li>", '<div data-testid="attribute_snippet_testid">$90,000–$120,000 a year</div>'
+                                            '<div data-testid="attribute_snippet_testid">Full-time</div></div></li>')
+    assert indeed.extract_cards(results(paid))[0]["pay"] == "$90,000–$120,000 a year"
+    assert "pay" not in indeed.extract_cards(results(card("a2")))[0]
+    sp = Page({"start=0": results(paid)}, panel={"a1": "Build APIs"})
+    search(conn, sp)
+    import json
+    assert json.loads(posts(conn)["a1"]["extra"])["comp_text"] == "$90,000–$120,000 a year"

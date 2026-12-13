@@ -9,7 +9,8 @@ Canada) with no `l` param; a place ending in a Canadian province or territory ("
 "Toronto, Ontario") goes to ca.indeed.com and a US state to www.indeed.com, with the place as `l`.
 Anything else goes to www.indeed.com. (www.indeed.com searching "Vancouver, BC" returned US jobs only.)
 
-Cards are read from the page in one pass. For each kept card, 3 s apart: the card is clicked and the side
+Cards are read from the page in one pass (title, company, location, a posting age if the card shows
+one, and pay text into extra.comp_text). For each kept card, 3 s apart: the card is clicked and the side
 panel's description is read once the panel's text has changed to that job's; if
 the panel stays empty, the job's own page ({host}/viewjob?jk=) is opened in a second tab, 3 s later, and
 read there. After PANEL_GIVE_UP empty panels in a run with none read, the click is skipped.
@@ -46,9 +47,18 @@ UA = None
 
 SELECTORS = {
     "any_job_key": "[data-jk]",           # presence signal for loaded results
-    "inline_detail": "#jobDescriptionText",   # side panel and the viewjob page
     "auth_wall_input": "#login-email-input",
 }
+# The description in the side panel and on the viewjob page, tried in order. Indeed's React Native Web
+# layout (probe 2026-12-13) has no #jobDescriptionText; its generated css-*/r-* classes are never used.
+DESCRIPTION_SELECTORS = (".simple-job-description-html", "#jobDescriptionText")
+DATE_SELECTORS = ('[data-testid="myJobsStateDate"]', '[data-testid="post-age"]', '[data-testid*="date" i]', ".date", "span.result-link-bar-separator ~ span")
+PAY_SELECTORS = ('[data-testid*="salary" i]', ".salary-snippet-container", ".estimated-salary",
+                 '[data-testid="attribute_snippet_testid"]')
+# A posting age anywhere in a card's text, when no date element matched ("Active 3 days ago" is the
+# employer's activity, not the posting date).
+AGE_IN_TEXT = re.compile(r"\b(just posted|posted today|(?<!active )\d+\+?\s+(?:day|week|month)s?\s+ago)\b", re.I)
+PAY_IN_TEXT = re.compile(r"[$€£]\s?\d")
 CARD_CONTAINERS = ['#mosaic-provider-jobcards ul > li', '[data-testid="jobsearch-ResultsList"] li', '.resultsList li',
                    'li:has(a[data-jk])']
 RECENCY_MAP = {"day": "1", "week": "7", "month": "30"}
@@ -147,7 +157,7 @@ def job_page_url(host: str, jk: str) -> str:
 def parse_posted_at(text: str) -> str | None:
     """"Just posted"/"Today" -> today; "30+ days ago" (too vague) and unknown text -> None."""
     t = (text or "").strip().lower()
-    if t in ("just posted", "today"):
+    if t in ("just posted", "today", "posted today"):
         return ci.today()
     if re.search(r"30\+", t):
         return None
@@ -176,21 +186,32 @@ def extract_cards(html: str) -> list[dict]:
         title = first(li, '[id^="jobTitle"]', "h2.jobTitle a span", "h2.jobTitle a")
         company = first(li, '[data-testid="company-name"]', ".companyName")
         loc = first(li, '[data-testid="text-location"]', '[data-testid="job-location"]', ".companyLocation")
-        date_el = first(li, '[data-testid="myJobsStateDate"]', '[data-testid="post-age"]', ".date",
-                        "span.result-link-bar-separator ~ span")
+        date_el = first(li, *DATE_SELECTORS)
+        pay_el = next((el for sel in PAY_SELECTORS for el in li.select(sel)
+                       if PAY_IN_TEXT.search(el.get_text(" "))), None)
         jk = link.get("data-jk") if link is not None else None
         title_t = title.get_text().strip() if title is not None else None
         company_t = company.get_text().strip() if company is not None else None
         if not jk or not title_t or not company_t:
             continue
+        posted = parse_posted_at(date_el.get_text(" ").strip()) if date_el is not None else None
+        if posted is None:
+            m = AGE_IN_TEXT.search(li.get_text(" "))
+            posted = parse_posted_at(m.group(1)) if m else None
         out.append({"jk": jk, "href": clean_job_url(jk), "title": title_t, "company": company_t,
-                    "location": loc.get_text().strip() if loc is not None else "",
-                    "posted_at": parse_posted_at(date_el.get_text(" ").strip() if date_el is not None else "")})
+                    "location": loc.get_text().strip() if loc is not None else "", "posted_at": posted,
+                    **({"pay": " ".join(pay_el.get_text(" ").split())} if pay_el is not None else {})})
     return out
 
 
 def parse_inline_detail(html: str) -> dict:
-    return {"raw_text": br.text_of(br.soup(html).select_one(SELECTORS["inline_detail"])) or None}
+    """The description: the first of DESCRIPTION_SELECTORS with text."""
+    s = br.soup(html)
+    for sel in DESCRIPTION_SELECTORS:
+        txt = br.text_of(s.select_one(sel))
+        if txt:
+            return {"raw_text": txt}
+    return {"raw_text": None}
 
 
 def is_auth_wall(url: str, html: str) -> bool:
@@ -247,13 +268,14 @@ def _frames(page) -> list:
 
 def _panel_text(page) -> str:
     for fr in _frames(page):
-        try:
-            el = fr.query_selector(SELECTORS["inline_detail"])
-            txt = el.inner_text().strip() if el is not None else ""
-        except Exception:  # noqa: BLE001 - a frame went away mid-read
-            txt = ""
-        if txt:
-            return txt
+        for sel in DESCRIPTION_SELECTORS:
+            try:
+                el = fr.query_selector(sel)
+                txt = el.inner_text().strip() if el is not None else ""
+            except Exception:  # noqa: BLE001 - a frame went away mid-read
+                txt = ""
+            if txt:
+                return txt
     return ""
 
 
@@ -290,7 +312,7 @@ def _read_panel(page, jk: str) -> dict:
 
 def _read_job_page(page) -> str | None:
     try:
-        page.wait_for_selector(SELECTORS["inline_detail"], timeout=8_000)
+        page.wait_for_selector(", ".join(DESCRIPTION_SELECTORS), timeout=8_000)
     except Exception:  # noqa: BLE001 - read what is there
         pass
     return parse_inline_detail(page.content())["raw_text"]
@@ -441,6 +463,7 @@ def _search(sp, term: str, f: br.Filters, profile, t: br.Tally, run_id, signed_i
                                         "posted_at": card["posted_at"], "description_text": raw, "scope": m.scope,
                                         "intents": list(m.intents),
                                         "extra": {"locations": [card["location"]] if card["location"] else [],
+                                                  **({"comp_text": card["pay"]} if card.get("pay") else {}),
                                                   **ci.hints(card["title"], raw)}},
                            run_id=run_id, profile=profile)
                     reported += 1
