@@ -1,18 +1,28 @@
 """Glassdoor job search in a visible Chromium (skill: source-browser-boards).
 Ported from careerindex core/jobs/adapters/glassdoor/index.ts (decision 23); runtime in _browser.py.
 
-Paging: up to 3 result pages of about 30 cards (10 pages after `python -m elastic_match.sources._browser
-login glassdoor`), each opened by URL with the `p=` parameter (as careerindex did), never by clicking the
-pager. The pager is not trusted either way: Glassdoor's newer results UI appears to load more with a "Show
-more jobs" button and no `pagination-next`, so the careerindex rule "no next button = last page" would stop
-every search after page 1 (to confirm in the probe). Paging stops on a page with no job IDs the search has
-not already seen (that also catches a site that ignores `p=` and serves page 1 again), an empty page, the
-page limit, or `max_results`. A card already read on an earlier page of the same search is skipped.
+UI-driven search (probe and browser recon, 2026-12-13): the URL route is not enough. jobs.htm?sc.keyword=
+&locKeyword=Vancouver, BC&fromAge=7 redirects to glassdoor.ca's all-of-Canada search (SRCH_IL.0,6), dropping
+the location and fromAge, and p=2 serves page 1 again. So, per phrase and search:
+  1. open the keyword URL (build_search_url, as careerindex);
+  2. location: if the page it ended on doesn't already name it (URL location span or title/heading), type it
+     into #searchBar-location, pick the suggestion matching it (none: noted), submit, and verify the page
+     names the location; unverified: noted, and the cards are read anyway (the include rule drops cards
+     from elsewhere). If page 1 has no listings for the location, the search runs once without it;
+  3. date: if fromAge is not in the URL, the "Date posted" chip is tried; remote: if remoteWorkType is not
+     in the URL, the "Remote only" chip is tried. Each outcome is noted. If the remote filter isn't
+     verified, cards are not stamped remote: the include rule judges their own location;
+  4. paging: "Show more jobs" ([data-test="load-more"]) is clicked, PAGE_DELAY s apart, up to 3 pages of
+     about 30 cards (10 signed in). It stops on a page with no job IDs the search hasn't seen, no button,
+     the page limit or max_results; cards already read are skipped.
+Every UI click is counted in the result's notes (navigation-equivalents). Selectors are ids, data-test and
+visible text only, never generated class names, all in SELECTORS.
 
-Location: if page 1 has no listings and the search had a location, it is retried once without it, and
-every later page of that search keeps the location dropped (careerindex retried page 1 only, then went
-back to the location for page 2). An empty later page is the end of the results, not a dropped location,
-so only page 1 triggers the retry. The include rule still runs on each card's own location.
+Glassdoor's error state ("Zzzzzzzz... This page didn't load properly", a "Try again" button), seen after a
+"Show more jobs" click and handled wherever it appears: wait RETRY_WAIT s and click "Try again" once; if the error comes back, reload the
+current URL once in a fresh tab (LinkedIn's retry); still failing, the run stops Blocked, keeping the cards
+already saved. This is the owner's LinkedIn exception to "never retry harder" (2026-12-12), applied here
+at the owner's request (2026-12-13). A Cloudflare check goes to the owner wait, then Blocked: no retries.
 
 Each kept card's job page is opened in a second tab (2.5 s apart plus up to 1 s of jitter) for the
 description, pay range and company rating; a closed or removed job is skipped. A job given a description
@@ -38,7 +48,7 @@ import random
 from dataclasses import replace
 import re
 import time
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 from elastic_match.sources import Blocked
 from elastic_match.sources import _browser as br
@@ -54,17 +64,31 @@ JITTER = 1.0
 PAGE_DELAY = 3.0
 RETRY_WAIT = 10.0   # pause before the one fresh-tab retry of a walled page (as linkedin; owner's call 2026-12-12)
 CLICK_TIMEOUT = 2_000
+TYPE_DELAY = 80          # ms per character typed into the location box
+SUGGEST_WAIT = 3_000     # ms to wait for the location suggestions
+SETTLE_S = 10.0          # how long a click gets to show more cards, an error state or a new page
 # No user-agent override: a hard-coded one went stale (Chrome 131/124 claimed while Chromium 160 ran,
 # so the UA disagreed with the browser's own client hints). The visible Chromium sends its own, consistent UA.
 UA = None
 
 SELECTORS = {
-    "job_listing": '[data-test="jobListing"]',
+    "job_listing": '[data-test="jobListing"], li[data-jobid]',
+    # the search form and results controls (recon 2026-12-13); the #sc.keyword / #sc.location inputs are hidden
+    "keyword_input": "#searchBar-jobTitle",
+    "location_input": "#searchBar-location",
+    "suggestion": '[role="option"]',
+    "search_button": '[data-test="search-button"]',
+    "load_more": '[data-test="load-more"]',
+    "try_again": 'button:has-text("Try again")',
+    "date_chip": 'button:has-text("Date posted")',
+    "remote_chip": 'button:has-text("Remote only")',
+    "heading": "h1",
     "job_description_content": '[data-test="jobDescriptionContent"]',
     # standalone job page selectors (differ from the inline panel)
     "job_description_page": '[class*="JobDetails_jobDescription"], [class*="jobDescriptionContent"], '
                             '[id="JobDescriptionContainer"], [class*="desc"] .desc, .jobsearch-JobComponent-description',
-    "show_more": '[data-test="show-more"], button[class*="ShowMore"], [class*="jobDescriptionContent"] button',
+    "show_more": '[data-test="show-more-cta"], [data-test="show-more"], button[class*="ShowMore"], '
+                 '[class*="jobDescriptionContent"] button',
     "detail_salary": '[data-test="pay-range"]',
     "detail_salary_alt": '[data-test="salary-estimate"]',
     "detail_rating": '[data-test="rating-info"]',
@@ -72,6 +96,11 @@ SELECTORS = {
     "login_modal": "#LoginModal",
 }
 RECENCY_MAP = {"day": "1", "week": "7", "month": "30"}
+# labels tried, in order, in the "Date posted" chip's menu (unconfirmed: the probe logs what it shows)
+DATE_LABELS = {"day": ("Last day", "Last 24 hours", "Past 24 hours", "1 day"),
+               "week": ("Last week", "Last 7 days", "Past week", "7 days"),
+               "month": ("Last month", "Last 30 days", "Past month", "30 days")}
+ERROR_TEXT = re.compile(r"didn.t load properly|^\s*z{5,}", re.I | re.M)
 # Glassdoor takes one seniorityType; with several, the median is used so the search isn't over-narrowed.
 SENIORITY_MAP = {"intern": "internship", "junior": "entrylevel", "mid": "midseniorlevel", "senior": "senior",
                  "staff": "director"}
@@ -363,9 +392,140 @@ def _detail(dp, href: str, referer: str) -> dict:
     raise status_block
 
 
+def is_error_state(html: str) -> bool:
+    """Glassdoor's "Zzzzzzzz... This page didn't load properly" state, with its "Try again" button."""
+    s = br.soup(html)
+    if any(b.get_text(strip=True).lower() == "try again" for b in s.select("button")):
+        return True
+    return bool(ERROR_TEXT.search(br.text_of(s.body) if s.body else ""))
+
+
+def card_ids(html: str) -> list[str]:
+    return [job_id(clean_job_url(c["href"])) for c in extract_cards(html) if c["href"]]
+
+
+def _has_listings(html: str) -> bool:
+    return not is_error_state(html) and br.soup(html).select_one(SELECTORS["job_listing"]) is not None
+
+
+def pick_option(options: list[str], location: str) -> int | None:
+    """Index of the suggestion matching the profile location: city and region ("Vancouver, BC" ->
+    "Vancouver, BC (Canada)" before "Vancouver, WA"), else the first naming the city; None if none does."""
+    parts = [x.strip().lower() for x in location.split(",") if x.strip()]
+    if not parts:
+        return None
+    city, rest = parts[0], parts[1:]
+    named = [i for i, o in enumerate(options) if city in o.lower()]
+    for i in named:
+        words = set(re.findall(r"[a-z]+", options[i].lower()))
+        if all(r in words or r in options[i].lower() for r in rest):
+            return i
+    return named[0] if named else None
+
+
+def location_applied(url: str, title: str, html: str, location: str) -> bool:
+    """True if the results page names the location: the location span of the URL slug (SRCH_IL.a,b), the
+    page title or the h1. Generic: the city (first part of the profile location) must appear."""
+    city = location.split(",")[0].strip().lower()
+    if not city:
+        return False
+    path = urlsplit(url or "").path.lower()
+    m = re.search(r"/([^/]*)-srch_il\.(\d+),(\d+)", path)
+    if m and city.replace(" ", "-") in m.group(1)[int(m.group(2)):int(m.group(3))]:
+        return True
+    h1 = br.soup(html).select_one(SELECTORS["heading"]) if html else None
+    return city in (title or "").lower() or (h1 is not None and city in h1.get_text().lower())
+
+
+def _query(url: str) -> dict:
+    return parse_qs(urlsplit(url or "").query)
+
+
+def _step(_tab, kind: str, **facts) -> None:
+    """A hook for the probe (it logs each step and screenshots error states); nothing in a real run."""
+
+
+def _ui(t: br.Tally, kind: str) -> None:
+    """Count a UI click: each is a request to the site, reported in the notes like a navigation."""
+    clicks = t.__dict__.setdefault("ui_clicks", {})
+    clicks[kind] = clicks.get(kind, 0) + 1
+
+
+def _click(page, sel_key: str, t: br.Tally, nth: int = 0) -> bool:
+    try:
+        page.locator(SELECTORS[sel_key]).nth(nth).click(timeout=CLICK_TIMEOUT)
+    except Exception as e:  # noqa: BLE001
+        _step(page, "click_failed", control=sel_key, error=type(e).__name__)
+        return False
+    _ui(t, sel_key)
+    return True
+
+
+def _visible(page, sel_key: str) -> bool:
+    try:
+        return page.locator(SELECTORS[sel_key]).first.is_visible()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _settle(page, ready) -> str:
+    """After a click: poll until `ready(html)` ("ok"), the error state ("error"), or SETTLE_S ("timeout")."""
+    end = time.monotonic() + SETTLE_S
+    while True:
+        html = page.content()
+        if is_error_state(html):
+            return "error"
+        if ready(html):
+            return "ok"
+        if time.monotonic() >= end:
+            return "timeout"
+        page.wait_for_timeout(500)
+
+
+def _recover(sp, t: br.Tally, where: str) -> str:
+    """The error state: after RETRY_WAIT s, click "Try again" once; if the error comes back, reload the
+    current URL once in a fresh tab. Returns the HTML with listings, or raises Blocked."""
+    _step(sp, "error_state", where=where, url=sp.url)
+    time.sleep(RETRY_WAIT)
+    if _click(sp, "try_again", t):
+        _clear_cloudflare(sp, f"{where} after Try again")
+        r = _settle(sp, _has_listings)
+        _step(sp, "try_again", where=where, outcome=r)
+        if r == "ok":
+            t.notes.append("Glassdoor's error state cleared after Try again")
+            return sp.content()
+    url, html = sp.url, None
+    tab = _fresh_tab(sp, url)
+    if tab is not None:
+        try:
+            _clear_cloudflare(tab, f"{where} in a fresh tab")
+            r = _settle(tab, _has_listings)
+            html = tab.content() if r == "ok" else None
+        finally:
+            _close(tab)
+        _step(sp, "fresh_tab", where=where, outcome="ok" if html else "failed")
+    if html is None:
+        raise Blocked(f"Glassdoor error state ('didn't load properly') on {where}, after Try again and a fresh tab")
+    t.notes.append("Glassdoor's error state cleared in a fresh tab")
+    return html
+
+
+def _listings(sp, t: br.Tally, where: str) -> str | None:
+    """The current page's HTML if it has listings; the error state goes to _recover; otherwise None."""
+    from playwright.sync_api import TimeoutError as PWTimeout
+    try:
+        sp.wait_for_selector(SELECTORS["job_listing"], timeout=15_000)
+        return sp.content()
+    except PWTimeout:
+        pass
+    if is_error_state(sp.content()):
+        return _recover(sp, t, where)
+    return None
+
+
 def _results(sp, url: str, t: br.Tally) -> str | None:
-    """One results page's HTML, or None when it has no listings. A 403/429 page with listings is read; a
-    walled one (403/429, no listings) gets one retry in a fresh tab, then Blocked."""
+    """Open a results URL: its HTML, or None when it has no listings. A 403/429 page with listings is read;
+    a walled one (403/429, no listings) gets one retry in a fresh tab, then Blocked."""
     from playwright.sync_api import TimeoutError as PWTimeout
     status_block = None
     try:
@@ -373,12 +533,13 @@ def _results(sp, url: str, t: br.Tally) -> str | None:
     except Blocked as e:
         status_block = e
     _clear_cloudflare(sp, "a results page")
+    if status_block is None:
+        return _listings(sp, t, "a results page")
     try:
         sp.wait_for_selector(SELECTORS["job_listing"], timeout=15_000)
         return sp.content()
     except PWTimeout:
-        if status_block is None:
-            return None
+        pass
     html = None
     tab = _fresh_tab(sp, url)
     if tab is not None:
@@ -395,29 +556,136 @@ def _results(sp, url: str, t: br.Tally) -> str | None:
     return html
 
 
+def _set_location(sp, location: str, t: br.Tally) -> tuple[bool, str | None]:
+    """Type the location into the search form, pick the matching suggestion, submit. Returns (submitted,
+    HTML with listings or None). Not submitted (no form): the caller keeps the page it had."""
+    box = sp.locator(SELECTORS["location_input"]).first
+    try:
+        box.click(timeout=CLICK_TIMEOUT)
+        box.fill("")
+        box.press_sequentially(location, delay=TYPE_DELAY)
+    except Exception as e:  # noqa: BLE001
+        _step(sp, "location_box_missing", error=type(e).__name__)
+        t.notes.append("Glassdoor's location box was not found; searched without setting the location")
+        return False, None
+    _ui(t, "location_input")
+    options: list[str] = []
+    try:
+        sp.wait_for_selector(SELECTORS["suggestion"], timeout=SUGGEST_WAIT)
+        options = [o.strip() for o in sp.locator(SELECTORS["suggestion"]).all_inner_texts()]
+    except Exception:  # noqa: BLE001 - no suggestion list
+        pass
+    i = pick_option(options, location)
+    _step(sp, "location_typed", text=location, options=options[:10], picked=options[i] if i is not None else None)
+    if i is None:
+        t.notes.append(f"no Glassdoor location suggestion matched '{location}'")
+    else:
+        _click(sp, "suggestion", t, nth=i)
+        sp.wait_for_timeout(300)
+    if not _click(sp, "search_button", t):
+        try:
+            box.press("Enter")
+            _ui(t, "search_button")
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        sp.wait_for_load_state("load", timeout=30_000)
+    except Exception:  # noqa: BLE001 - a client-side search has no load event
+        pass
+    _clear_cloudflare(sp, "the search with the location set")
+    html = _listings(sp, t, "the search with the location set")
+    _step(sp, "submitted", url=sp.url, title=sp.title(), listings=html is not None)
+    return True, html
+
+
+def _chip(sp, chip: str, labels: tuple[str, ...], t: br.Tally) -> None:
+    """Click a filter chip, then the first menu entry whose text matches one of `labels` (if any given)."""
+    if not _click(sp, chip, t):
+        return
+    sp.wait_for_timeout(500)
+    for label in labels:
+        try:
+            sp.locator(f'[role="option"]:has-text("{label}"), button:has-text("{label}"), '
+                       f'li:has-text("{label}")').first.click(timeout=CLICK_TIMEOUT)
+        except Exception:  # noqa: BLE001
+            continue
+        _ui(t, f"{chip}_option")
+        break
+    try:
+        sp.wait_for_load_state("load", timeout=15_000)
+    except Exception:  # noqa: BLE001
+        pass
+    _clear_cloudflare(sp, f"the {chip.replace('_', ' ')}")
+
+
+def _open_search(sp, term: str, f: br.Filters, t: br.Tally) -> tuple[str | None, bool]:
+    """Steps 1-3: the keyword URL, the location through the form, the date and remote chips.
+    Returns (HTML with listings or None, whether the remote filter is verified)."""
+    html = _results(sp, build_search_url(term, f, 0), t)
+    _step(sp, "opened", url=sp.url, title=sp.title(), listings=html is not None)
+    if f.location:
+        here = location_applied(sp.url, sp.title(), html or sp.content(), f.location)
+        if not here:
+            submitted, got = _set_location(sp, f.location, t)
+            if submitted:
+                html = got
+                here = location_applied(sp.url, sp.title(), html or sp.content(), f.location)
+        if not here:
+            path = urlsplit(sp.url or "").path[:90]
+            t.notes.append(f"Glassdoor location '{f.location}' not verified (ended on {path}); "
+                           f"the include rule filters the cards")
+            _step(sp, "location_not_verified", location=f.location, url=sp.url)
+        if html is None:   # careerindex: no listings for the location, search once without it
+            t.notes.append(f"'{term}' had no listings for {f.location}; searched without the location")
+            html = _results(sp, build_search_url(term, replace(f, location=None), 0), t)
+    if html is None:
+        return None, False
+    if f.recency in RECENCY_MAP and "fromAge" not in _query(sp.url):
+        _chip(sp, "date_chip", DATE_LABELS[f.recency], t)
+        ok = "fromAge" in _query(sp.url)
+        t.notes.append(f"date filter {'applied with' if ok else 'not verified after'} the Date posted chip")
+        _step(sp, "date_chip", recency=f.recency, verified=ok, url=sp.url)
+        html = _listings(sp, t, "the dated search") or html
+    remote = not f.remote_only or "remoteWorkType" in _query(sp.url)
+    if f.remote_only and not remote:
+        _chip(sp, "remote_chip", (), t)
+        remote = "remoteWorkType" in _query(sp.url)
+        t.notes.append("remote filter " + ("applied with the Remote only chip" if remote else
+                                           "not verified: cards judged by their own location"))
+        _step(sp, "remote_chip", verified=remote, url=sp.url)
+        html = _listings(sp, t, "the remote search") or html
+    return html, remote
+
+
 def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, signed_in: bool) -> None:
+    html, remote = _open_search(sp, term, f, t)
+    if html is None:
+        return
+    fl = f if remote else replace(f, work_types=tuple(w for w in f.work_types if w != "remote"))
     reported = 0
     seen: set[str] = set()       # job IDs already read in this search, across its pages
     limited: str | None = None   # set when a job page is walled: no more job pages, stop after this page
-    fq = f                       # the filters the pages are built from; the location may be dropped
     for n in range(br.page_limit(f, PAGE_SIZE, MAX_PAGES_SIGNED_IN if signed_in else MAX_PAGES)):
         if n:
+            if not _visible(sp, "load_more"):
+                break   # no "Show more jobs": the last page
             time.sleep(PAGE_DELAY)
-        html = _results(sp, build_search_url(term, fq, n), t)
-        if html is None and n == 0 and fq.location:   # careerindex: retry page 1 once without the location
-            t.notes.append(f"'{term}' had no listings for {fq.location}; searched without the location")
-            fq = replace(fq, location=None)
-            html = _results(sp, build_search_url(term, fq, 0), t)
-        if html is None:
-            break
+            before = len(card_ids(html))
+            if not _click(sp, "load_more", t):
+                break
+            r = _settle(sp, lambda h: len(card_ids(h)) > before)
+            _step(sp, "load_more", page=n + 1, outcome=r, cards_before=before)
+            html = _recover(sp, t, f"'{term}' page {n + 1}") if r == "error" else sp.content()
         cards = []
         for raw in extract_cards(html):
             jid = job_id(clean_job_url(raw["href"])) if raw["href"] else None
             if jid is not None and jid in seen:
-                continue   # repeated from an earlier page (or twice on this one)
+                continue   # read on an earlier page (or twice on this one)
             if jid is not None:
                 seen.add(jid)
             cards.append(raw)
+        _step(sp, "page", page=n + 1, new_cards=len(cards),
+              cards=[{"location": (c["location"] or "")[:50], "posted": c["posted_text"][:20]} for c in cards])
         if not cards:
             if n:
                 t.notes.append(f"'{term}' page {n + 1} had no new jobs; paging stopped")
@@ -428,13 +696,13 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
             if not raw["href"] or not raw["title"] or not raw["company"]:
                 continue   # a selector miss, not a parse failure
             t.fetched += 1
-            m = profile.include(raw["title"], br.location_string(raw["location"], f))
+            m = profile.include(raw["title"], br.location_string(raw["location"], fl))
             if not m.keep:
                 t.drop(m)
                 continue
             job_url = clean_job_url(raw["href"])
             jid = job_id(job_url)
-            href = raw["href"] if raw["href"].startswith("http") else "https://www.glassdoor.com" + raw["href"]
+            href = urljoin(sp.url if (sp.url or "").startswith("http") else "https://www.glassdoor.com/", raw["href"])
             lo, hi = parse_salary(raw["salary_text"])
             sal_text, rating = raw["salary_text"], parse_rating(raw["rating_text"])
             text = None
@@ -465,8 +733,8 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
             if rating is not None:
                 extra["company_rating"] = rating
             t.save(jid, {"company": raw["company"], "title": raw["title"], "url": job_url, "apply_url": job_url,
-                         "location_raw": br.location_string(raw["location"], f),
-                         "workplace": "remote" if f.remote_only else None,
+                         "location_raw": br.location_string(raw["location"], fl),
+                         "workplace": "remote" if fl.remote_only else None,
                          "posted_at": parse_posted_at(raw["posted_text"]), "description_text": text,
                          "scope": m.scope, "intents": list(m.intents), **comp, "extra": extra},
                    run_id=run_id, profile=profile)
@@ -475,6 +743,11 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
             raise Blocked(f"{limited} on a job page; the rest of that results page was saved without descriptions")
         if f.max_results and reported >= f.max_results:
             break
+
+
+def ui_note(t: br.Tally) -> str:
+    clicks = t.__dict__.get("ui_clicks", {})
+    return f"{sum(clicks.values())} UI clicks ({', '.join(f'{k} {v}' for k, v in sorted(clicks.items()))})" if clicks else ""
 
 
 def fetch(profile, since, *, conn, run_id) -> dict:
@@ -489,5 +762,7 @@ def fetch(profile, since, *, conn, run_id) -> dict:
                 _search(sp, dp, term, f, profile, t, run_id, s.signed_in)
         except Blocked as e:
             conn.commit()
-            raise Blocked(f"{e}; {t.kept} posts kept and saved before stopping") from e
+            clicks = ui_note(t)
+            raise Blocked(f"{e}; {t.kept} posts kept and saved before stopping" + (f"; {clicks}" if clicks else "")) from e
+    t.notes.append(ui_note(t))
     return t.result(f"{len(plan)} searches, {'signed in' if s.signed_in else 'signed out'}")

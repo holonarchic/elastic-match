@@ -1,7 +1,6 @@
-"""Glassdoor fetcher: paging, the dropped-location retry, and block handling (offline, stubbed pages).
-
-Every test counts navigations (`visited` on the fake pages, plus fresh tabs opened) so a change that makes
-the fetcher request more than it should fails here first.
+"""Glassdoor fetcher: the UI-driven search (location box, chips, "Show more jobs"), the error state and its
+retry, and block handling. Offline, with stub tabs that count navigations and clicks, so a change that makes
+the fetcher ask the site for more than it should fails here first.
 """
 import pytest
 
@@ -9,18 +8,24 @@ from elastic_match import db
 from elastic_match.search_map import load
 from elastic_match.sources import Blocked
 from elastic_match.sources import _browser as br
-from elastic_match.sources import glassdoor
+from elastic_match.sources import glassdoor as gd
 
 P = load("tech-vancouver")
 F = br.Filters
+S = gd.SELECTORS
+NAME = {v: k for k, v in S.items()}
 DESC = '<div data-test="jobDescriptionContent">Build services in Go and Python, 3+ years</div>'
+CANADA = "https://www.glassdoor.ca/Job/canada-software-engineer-jobs-SRCH_IL.0,6_KO7,24.htm"
+VANCOUVER = "https://www.glassdoor.ca/Job/vancouver-software-engineer-jobs-SRCH_IL.0,9_IC2278756_KO10,27.htm"
+ERROR = ('<html><body><h2>Zzzzzzzz...</h2><p>This page didn’t load properly. Please reload the page or try '
+         'your search again.</p><button>Try again</button></body></html>')
 
 
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "LOGS", tmp_path / "logs")
-    for name in ("DELAY", "JITTER", "PAGE_DELAY", "RETRY_WAIT"):
-        monkeypatch.setattr(glassdoor, name, 0)
+    for name in ("DELAY", "JITTER", "PAGE_DELAY", "RETRY_WAIT", "SETTLE_S"):
+        monkeypatch.setattr(gd, name, 0)
     monkeypatch.setattr(br, "POLL", 0)
     c = db.connect(tmp_path / "t.db")
     yield c
@@ -37,25 +42,92 @@ def fake_pw(monkeypatch):
     monkeypatch.setattr(api, "TimeoutError", FakeTimeout)
 
 
+@pytest.fixture
+def steps(monkeypatch):
+    log = []
+    monkeypatch.setattr(gd, "_step", lambda _tab, kind, **facts: log.append((kind, facts)))
+    return log
+
+
+def card(jl, loc="Vancouver, BC", title="Software Engineer", age="2d"):
+    return (f'<li data-test="jobListing" data-jobid="{jl}"><a data-test="job-title" '
+            f'href="/job-listing/x-JV_{jl}.htm?jl={jl}&src=GD">{title}</a><span data-test="employer-name">Acme</span>'
+            f'<div data-test="emp-location">{loc}</div><div data-test="job-age-label">{age}</div></li>')
+
+
+def listing(cards, h1="Software Engineer jobs"):
+    return f'<html><body><h1>{h1}</h1><ul>{"".join(cards)}</ul></body></html>'
+
+
 class Keyboard:
     def press(self, key):
         pass
 
 
-class Page:
-    """Serves HTML by URL substring (first matching key wins). `status` maps a URL substring to an HTTP
-    status; `fresh_routes` is what a new tab of the same window serves (the retry)."""
+class Loc:
+    def __init__(self, tab, sel, i=0):
+        self.tab, self.sel, self.i = tab, sel, i
 
-    def __init__(self, routes, *, status=None, titles=None, fresh_routes=None):
-        self.routes, self.status, self.titles = routes, status or {}, titles or {}
-        self.fresh_routes = fresh_routes
-        self.url, self.visited, self.tabs, self.keyboard, self.closed = "", [], [], Keyboard(), False
+    @property
+    def first(self):
+        return self
 
+    def nth(self, i):
+        return Loc(self.tab, self.sel, i)
+
+    def click(self, timeout=None):
+        self.tab.click(self.sel, self.i)
+
+    def fill(self, v):
+        self.tab.require(self.sel)
+        self.tab.typed = v
+
+    def press_sequentially(self, text, delay=None):
+        self.tab.require(self.sel)
+        self.tab.typed += text
+
+    def press(self, key):
+        if key == "Enter":
+            self.tab.click(S["search_button"], 0)
+
+    def is_visible(self):
+        return self.tab.visible(self.sel)
+
+    def all_inner_texts(self):
+        return list(self.tab.options) if self.sel == S["suggestion"] else []
+
+
+class Tab:
+    """A fake Glassdoor tab. Any results URL lands on all of Canada (as the real site redirects); the form
+    sets the location when a suggestion naming a key of `by_loc` is picked. Cards show `per_page` at a time;
+    each "Show more jobs" click shows `per_page` more, unless `load_more_errors` (popped per click) says the
+    click gives the error state. "Try again" clears it if `try_again_ok` (popped) is true. `fresh` configures
+    tabs opened by context.new_page() (the fresh-tab retry). `status` gives every goto that HTTP status."""
+
+    def __init__(self, by_loc, *, per_page=2, options=(), form=True, load_more_errors=(), try_again_ok=(),
+                 load_more_adds=True, cloudflare_after_submit=False, status=None, fresh=None, error_on_open=False):
+        self.by_loc, self.per_page, self.options, self.form = by_loc, per_page, list(options), form
+        self.load_more_errors, self.try_again_ok = list(load_more_errors), list(try_again_ok)
+        self.load_more_adds, self.cf_after_submit, self.status = load_more_adds, cloudflare_after_submit, status
+        self.fresh, self.error = fresh, error_on_open
+        self.url, self.visited, self.clicks, self.tabs, self.closed = "", [], [], [], False
+        self.keyboard, self.typed, self.picked, self.loc, self.shown, self.cf = Keyboard(), "", None, None, 0, False
+
+    # navigation
     def goto(self, url, **kw):
-        self.url = url
         self.visited.append(url)
-        code = next((v for k, v in self.status.items() if k in url), None)
-        return type("Resp", (), {"status": code})() if code else None
+        here = url == VANCOUVER                     # the SEO URL keeps its location; anything else: Canada
+        self.url, self.loc, self.shown = (VANCOUVER, "Vancouver, BC", self.per_page) if here else (CANADA, None, self.per_page)
+        return type("Resp", (), {"status": self.status})() if self.status else None
+
+    def reload(self, **kw):
+        self.cf = False
+
+    def wait_for_load_state(self, *a, **kw):
+        pass
+
+    def wait_for_timeout(self, ms):
+        pass
 
     @property
     def context(self):
@@ -63,8 +135,7 @@ class Page:
 
         class Ctx:
             def new_page(self):
-                tab = Page(outer.fresh_routes if outer.fresh_routes is not None else outer.routes,
-                           status=outer.status, titles=outer.titles)
+                tab = Tab(outer.by_loc, per_page=outer.per_page, **(outer.fresh or {}))
                 outer.tabs.append(tab)
                 return tab
         return Ctx()
@@ -72,23 +143,97 @@ class Page:
     def close(self):
         self.closed = True
 
-    def reload(self, **kw):
-        return None
+    # UI
+    def locator(self, sel):
+        return Loc(self, sel)
 
-    def _key(self, table):
-        return next((k for k in table if k in self.url), None)
+    def require(self, sel):
+        if sel == S["location_input"] and not self.form:
+            raise FakeTimeout(sel)
 
+    def visible(self, sel):
+        if sel == S["load_more"]:
+            return not self.error and self.shown < len(self.by_loc[self.loc])
+        return sel in (S["location_input"], S["search_button"]) and self.form
+
+    def click(self, sel, i):
+        name = NAME.get(sel)
+        if name is None or (name in ("date_chip", "remote_chip", "location_input") and not self.visible(sel)) \
+                or (name == "try_again" and not self.error):
+            raise FakeTimeout(sel)
+        self.clicks.append(name)
+        if name == "suggestion":
+            self.picked = self.options[i]
+        elif name == "search_button":
+            key = next((k for k in self.by_loc if k and self.picked and k.split(",")[0] in self.picked), None)
+            self.loc, self.shown = key, self.per_page
+            self.url = VANCOUVER if key else CANADA
+            self.cf = self.cf_after_submit
+        elif name == "load_more":
+            if self.load_more_errors and self.load_more_errors.pop(0):
+                self.error = True
+            elif self.load_more_adds:
+                self.shown += self.per_page
+        elif name == "try_again":
+            self.error = not (self.try_again_ok and self.try_again_ok.pop(0))
+
+    # reading
     def content(self):
-        v = self.routes.get(self._key(self.routes), "<html><body></body></html>")
-        return v() if callable(v) else v
+        if self.error:
+            return ERROR
+        return listing(self.by_loc[self.loc][:self.shown])
 
     def title(self):
-        v = self.titles.get(self._key(self.titles), "Jobs")
-        return v() if callable(v) else v
+        return "Just a moment..." if self.cf else "Jobs"
 
     def wait_for_selector(self, sel, **kw):
+        if sel == S["suggestion"]:
+            if self.options and self.typed:
+                return
+            raise FakeTimeout(sel)
         if br.soup(self.content()).select_one(sel) is None:
             raise FakeTimeout(sel)
+
+    def query_selector(self, sel):
+        return None
+
+
+class JobTab:
+    """The job-page tab: serves DESC for every job, or per-job HTML; `status` on every goto."""
+
+    def __init__(self, routes=None, status=None, fresh_routes=None):
+        self.routes, self.status, self.fresh_routes = routes, status, fresh_routes
+        self.url, self.visited, self.tabs, self.keyboard, self.closed = "", [], [], Keyboard(), False
+
+    def goto(self, url, **kw):
+        self.url = url
+        self.visited.append(url)
+        return type("Resp", (), {"status": self.status})() if self.status else None
+
+    @property
+    def context(self):
+        outer = self
+
+        class Ctx:
+            def new_page(self):
+                tab = JobTab(outer.fresh_routes if outer.fresh_routes is not None else outer.routes, outer.status)
+                outer.tabs.append(tab)
+                return tab
+        return Ctx()
+
+    def close(self):
+        self.closed = True
+
+    def content(self):
+        if self.routes is None:
+            return DESC
+        return next((v for k, v in self.routes.items() if k in self.url), "<html><body></body></html>")
+
+    def title(self):
+        return "Job"
+
+    def wait_for_selector(self, sel, **kw):
+        pass
 
     def wait_for_timeout(self, ms):
         pass
@@ -97,26 +242,14 @@ class Page:
         return None
 
     def locator(self, sel):
-        class L:
-            first = property(lambda s: s)
+        return Loc(self, sel)
 
-            def is_visible(self):
-                return False
-        return L()
+    def visible(self, sel):
+        return False
 
 
-def card(jl, title="Software Engineer", company="Acme", loc="Vancouver, BC"):
-    return (f'<li data-test="jobListing"><a data-test="job-title" href="/job-listing/x-JV_{jl}.htm?jl={jl}&src=GD">'
-            f'{title}</a><span data-test="employer-name">{company}</span><div data-test="emp-location">{loc}</div>'
-            f'<div data-test="job-age-label">2 days ago</div></li>')
-
-
-def results(*ids, **kw):
-    return f'<html><body><ul>{"".join(card(i, **kw) for i in ids)}</ul></body></html>'
-
-
-def details(*ids):
-    return {f"jl={i}": DESC for i in ids}
+def ids(a, b, loc="Vancouver, BC"):
+    return [card(str(i), loc) for i in range(a, b)]
 
 
 def saved(conn):
@@ -125,169 +258,219 @@ def saved(conn):
 
 def run(sp, dp, conn, f=None, signed_in=False, term="software engineer"):
     t = br.Tally(conn, "glassdoor")
-    glassdoor._search(sp, dp, term, f or F(location="Vancouver, BC"), P, t, "r", signed_in=signed_in)
+    gd._search(sp, dp, term, f or F(location="Vancouver, BC"), P, t, "r", signed_in=signed_in)
     return t
 
 
-def page_params(urls):
-    return [u.split("&p=")[1] if "&p=" in u else "1" for u in urls]
+TORONTO = ids(500, 504, "Toronto, ON")
+VAN = ids(100, 106)
 
 
-# --- paging ----------------------------------------------------------------------------------------
+# --- helpers -------------------------------------------------------------------------------------------
 
-def test_pages_by_url_until_a_page_has_no_new_jobs(conn):
-    """Page 3 repeats page 2's cards: paging stops there, whatever a pager would say."""
-    sp = Page({"p=2": results("3", "4"), "p=3": results("3", "4"), "jobs.htm": results("1", "2")})
-    dp = Page(details(1, 2, 3, 4))
-    t = run(sp, dp, conn, signed_in=True)                  # signed in: up to 10 pages allowed
-    assert page_params(sp.visited) == ["1", "2", "3"]      # 3 navigations, no page 4
-    assert len(dp.visited) == 4 and set(saved(conn)) == {"1", "2", "3", "4"} and t.kept == 4
-    assert "page 3 had no new jobs" in t.result()["notes"]
+def test_pick_option():
+    opts = ["Vancouver, WA (US)", "Vancouver, BC (Canada)", "North Vancouver, BC"]
+    assert gd.pick_option(opts, "Vancouver, BC") == 1
+    assert gd.pick_option(["Vancouver, WA"], "Vancouver, BC") == 0          # the city at least
+    assert gd.pick_option(["Victoria, BC"], "Vancouver, BC") is None
+    assert gd.pick_option([], "Canada") is None and gd.pick_option(["Canada"], "Canada") == 0
 
 
-def test_site_ignoring_p_costs_one_extra_page(conn):
-    """If Glassdoor serves page 1 again for p=2, the search stops after 2 navigations and saves 2 posts once."""
-    sp = Page({"jobs.htm": results("1", "2")})
-    dp = Page(details(1, 2))
-    t = run(sp, dp, conn)
-    assert len(sp.visited) == 2 and len(dp.visited) == 2 and t.kept == 2 and t.fetched == 2
+def test_location_applied():
+    assert gd.location_applied(VANCOUVER, "", "", "Vancouver, BC")
+    assert not gd.location_applied(CANADA, "Jobs", listing([]), "Vancouver, BC")
+    assert gd.location_applied(CANADA, "", "", "Canada")
+    assert gd.location_applied(CANADA, "", listing([], h1="Software jobs in Vancouver, BC"), "Vancouver, BC")
 
 
-def test_cards_repeated_across_pages_are_read_once(conn):
-    sp = Page({"p=2": results("2", "3"), "p=3": results(), "jobs.htm": results("1", "2")})
-    dp = Page(details(1, 2, 3))
-    t = run(sp, dp, conn)
-    assert t.fetched == 3 and t.kept == 3 and len(dp.visited) == 3
-    assert page_params(sp.visited) == ["1", "2", "3"]      # p=3 empty: stop
+def test_error_state_detection():
+    assert gd.is_error_state(ERROR)
+    assert not gd.is_error_state(listing(VAN))
 
 
-def test_signed_out_stops_at_three_pages(conn):
-    sp = Page({f"p={n}": results(str(10 * n), str(10 * n + 1)) for n in range(2, 6)} | {"jobs.htm": results("1")})
-    t = run(sp, Page({}), conn)
-    assert page_params(sp.visited) == ["1", "2", "3"] and t.kept == 5
+# --- the flow ------------------------------------------------------------------------------------------
+
+def test_location_set_through_the_form_then_verified(conn, steps):
+    sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, WA (US)", "Vancouver, BC (Canada)"])
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=2))
+    assert len(sp.visited) == 1                                         # one navigation: the keyword URL
+    assert sp.clicks == ["location_input", "suggestion", "search_button"]
+    assert sp.picked == "Vancouver, BC (Canada)"
+    assert set(saved(conn)) == {"100", "101"} and "not verified" not in t.result()["notes"]
+    assert ("location_typed", {"text": "Vancouver, BC", "options": sp.options, "picked": sp.picked}) in steps
 
 
-def test_max_results_stops_paging_and_detail_requests(conn):
-    sp = Page({"p=2": results("9"), "jobs.htm": results("1", "2", "3", "4")})
-    dp = Page(details(1, 2, 3, 4))
-    t = run(sp, dp, conn, f=F(location="Vancouver, BC", max_results=2))
-    assert len(sp.visited) == 1 and len(dp.visited) == 2 and t.kept == 2
+def test_location_already_named_skips_the_form(conn):
+    sp = Tab({None: ids(100, 102, "Canada")})                          # lands on all of Canada
+    run(sp, JobTab(), conn, f=F(location="Canada", work_types=("remote",)))
+    assert "location_input" not in sp.clicks
 
 
-def test_no_pager_needed(conn):
-    """No `pagination-next` anywhere (the newer UI): page 2 is still read."""
-    sp = Page({"p=2": results("2"), "p=3": results(), "jobs.htm": results("1")})
-    t = run(sp, Page({}), conn)
-    assert t.kept == 2 and "pagination-next" not in sp.routes["jobs.htm"]
+def test_no_matching_suggestion_is_noted_and_cards_still_filtered(conn):
+    sp = Tab({None: TORONTO + ids(100, 102), "Vancouver, BC": VAN}, per_page=6, options=["Victoria, BC"])
+    t = run(sp, JobTab(), conn)
+    notes = t.result()["notes"]
+    assert "no Glassdoor location suggestion matched 'Vancouver, BC'" in notes and "not verified" in notes
+    assert "suggestion" not in sp.clicks and "search_button" in sp.clicks
+    assert set(saved(conn)) == {"100", "101"} and t.location == 4      # the include rule drops Toronto
 
 
-# --- dropped location ------------------------------------------------------------------------------
-
-def test_dropped_location_stays_dropped_on_later_pages(conn):
-    sp = Page({"locKeyword": "<html><body>no results</body></html>",
-               "p=2": results("2"), "p=3": results(), "jobs.htm": results("1")})
-    t = run(sp, Page({}), conn, f=F(location="Nowhere"))
-    assert ["locKeyword" in u for u in sp.visited] == [True, False, False, False]
-    assert page_params(sp.visited) == ["1", "1", "2", "3"]   # 1 failed + 3 pages without the location
-    assert t.kept == 2 and "searched without the location" in t.result()["notes"]
+def test_no_form_keeps_the_page_it_had(conn):
+    sp = Tab({None: ids(100, 102)}, form=False)
+    t = run(sp, JobTab(), conn)
+    assert "location box was not found" in t.result()["notes"] and t.kept == 2 and len(sp.visited) == 1
 
 
-def test_empty_later_page_is_the_end_not_a_dropped_location(conn):
-    sp = Page({"p=2": "<html><body>no results</body></html>", "jobs.htm": results("1")})
-    t = run(sp, Page({}), conn)
-    assert len(sp.visited) == 2 and all("locKeyword" in u for u in sp.visited) and t.kept == 1
-    assert "without the location" not in t.result()["notes"]
+def test_no_listings_for_the_location_searches_once_without_it(conn):
+    sp = Tab({None: ids(100, 102), "Vancouver, BC": []}, options=["Vancouver, BC (Canada)"])
+    t = run(sp, JobTab(), conn)
+    assert len(sp.visited) == 2 and "locKeyword" not in sp.visited[1] and t.kept == 2
+    assert "searched without the location" in t.result()["notes"]
 
 
-def test_no_location_no_retry(conn):
-    sp = Page({"jobs.htm": "<html><body>no results</body></html>"})
-    run(sp, Page({}), conn, f=F())
-    assert len(sp.visited) == 1
+def test_date_chip_tried_when_fromage_is_dropped(conn, steps):
+    sp = Tab({None: ids(100, 102), "Vancouver, BC": VAN}, options=["Vancouver, BC"])
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", recency="week", max_results=1))
+    assert "date filter not verified after the Date posted chip" in t.result()["notes"]
+    assert any(k == "date_chip" and not v["verified"] for k, v in steps)
 
 
-# --- blocks (same rules as linkedin after its probe) ------------------------------------------------
+def test_remote_not_verified_means_cards_are_not_stamped_remote(conn):
+    sp = Tab({None: [card("100", "Toronto, ON"), card("101", "Remote")]})
+    t = run(sp, JobTab(), conn, f=F(location="Canada", work_types=("remote",)))
+    got = saved(conn)
+    assert set(got) == {"101"} and got["101"]["workplace"] is None
+    assert "remote filter not verified" in t.result()["notes"]
+
+
+# --- paging: "Show more jobs" --------------------------------------------------------------------------
+
+def test_load_more_pages_up_to_the_limit(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 110)}, options=["Vancouver, BC"])
+    dp = JobTab()
+    t = run(sp, dp, conn)                                               # signed out: 3 pages
+    assert sp.clicks.count("load_more") == 2 and len(sp.visited) == 1
+    assert t.kept == 6 and len(dp.visited) == 6
+    assert "load_more 2" in gd.ui_note(t)
+
+
+def test_load_more_stops_when_the_button_goes(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 103)}, options=["Vancouver, BC"])
+    t = run(sp, JobTab(), conn, signed_in=True)
+    assert sp.clicks.count("load_more") == 1 and t.kept == 3
+
+
+def test_load_more_with_no_new_ids_stops(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 110)}, options=["Vancouver, BC"], load_more_adds=False)
+    t = run(sp, JobTab(), conn, signed_in=True)
+    assert sp.clicks.count("load_more") == 1 and t.kept == 2
+    assert "page 2 had no new jobs" in t.result()["notes"]
+
+
+def test_max_results_stops_paging_and_job_pages(conn, monkeypatch):
+    monkeypatch.setattr(gd, "PAGE_SIZE", 2)                             # page_limit: 3 results / 2 a page = 2 pages
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 110)}, options=["Vancouver, BC"])
+    dp = JobTab()
+    t = run(sp, dp, conn, f=F(location="Vancouver, BC", max_results=3))
+    assert t.kept == 3 and len(dp.visited) == 3 and "load_more" in sp.clicks   # 3 > one page of 2: one click
+
+
+# --- the error state -------------------------------------------------------------------------------------
+
+def test_error_state_cleared_by_try_again(conn, steps):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 106)}, options=["Vancouver, BC"],
+             load_more_errors=[True], try_again_ok=[True])
+    t = run(sp, JobTab(), conn)
+    assert sp.clicks.count("try_again") == 1 and not sp.tabs
+    assert "cleared after Try again" in t.result()["notes"]
+    assert [k for k, _ in steps if k in ("error_state", "try_again")] == ["error_state", "try_again"]
+
+
+def test_error_state_twice_then_fresh_tab(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 106)}, options=["Vancouver, BC"],
+             load_more_errors=[True], try_again_ok=[False])
+    t = run(sp, JobTab(), conn)
+    assert sp.clicks.count("try_again") == 1 and len(sp.tabs) == 1 and sp.tabs[0].closed
+    assert len(sp.tabs[0].visited) == 1                                # one reload, nothing more
+    assert "cleared in a fresh tab" in t.result()["notes"]
+    assert t.kept == 2                                                  # the fresh tab repeats page 1: stop
+
+
+def test_error_state_everywhere_stops_blocked_keeping_cards(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 106)}, options=["Vancouver, BC"],
+             load_more_errors=[True], try_again_ok=[False], fresh={"error_on_open": True})
+    dp = JobTab()
+    with pytest.raises(Blocked, match="didn't load properly"):
+        run(sp, dp, conn)
+    assert set(saved(conn)) == {"100", "101"}                          # page 1 kept
+    assert sp.clicks.count("try_again") == 1 and len(sp.tabs) == 1 and len(dp.visited) == 2
+
+
+def test_error_state_on_opening_goes_through_the_same_retry(conn):
+    sp = Tab({None: ids(100, 102)}, error_on_open=True, try_again_ok=[True])
+    sp.goto = (lambda real: lambda url, **kw: (real(url, **kw), setattr(sp, "error", True))[0])(sp.goto)
+    t = run(sp, JobTab(), conn, f=F())
+    assert sp.clicks == ["try_again"] and t.kept == 2
+
+
+def test_cloudflare_after_submit_waits_for_the_owner_then_blocked(conn, monkeypatch):
+    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True)
+    waits = []
+    monkeypatch.setattr(br, "wait_for_owner", lambda page, blocked, src, what: waits.append(what) or False)
+    with pytest.raises(Blocked, match="Cloudflare check not cleared"):
+        run(sp, JobTab(), conn)
+    assert len(waits) == 1 and sp.clicks == ["location_input", "suggestion", "search_button"] and not sp.tabs
+
+
+def test_cloudflare_cleared_by_the_owner_continues(conn, monkeypatch):
+    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True)
+    monkeypatch.setattr(br, "wait_for_owner", lambda *a: True)
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=2))
+    assert t.kept == 2
+
+
+# --- HTTP status blocks (as linkedin) ----------------------------------------------------------------
 
 def test_results_page_429_with_listings_is_read(conn):
-    sp = Page({"p=2": results("1"), "jobs.htm": results("1")}, status={"jobs.htm": 429})
-    t = run(sp, Page({}), conn)
-    assert t.kept == 1 and not sp.tabs and len(sp.visited) == 2   # page 2 repeats page 1: stop
-
-
-def test_walled_results_page_is_retried_once_in_a_fresh_tab(conn):
-    sp = Page({"jobs.htm": "<html><body>home</body></html>"}, status={"jobs.htm": 429},
-              fresh_routes={"p=2": results("1"), "jobs.htm": results("1")})
-    t = run(sp, Page({}), conn, f=F())
-    assert t.kept == 1 and all(tab.closed for tab in sp.tabs) and len(sp.visited) == 2
-    assert len(sp.tabs) == 2                    # page 1 walled -> 1 retry; page 2 walled -> 1 retry (no new jobs: end)
-    assert all(len(tab.visited) == 1 for tab in sp.tabs)
-
-
-def test_results_page_429_without_listings_after_the_retry_is_walled(conn):
-    """Behind a 403/429, "no listings" can't be told from a wall, even on a later page: stop."""
-    sp = Page({"p=2": results(), "jobs.htm": results("1")}, status={"jobs.htm": 429})
-    with pytest.raises(Blocked, match="429"):
-        run(sp, Page({}), conn)
-    assert len(sp.visited) == 2 and len(sp.tabs) == 1 and len(saved(conn)) == 1
+    sp = Tab({None: ids(100, 102)}, status=429)
+    t = run(sp, JobTab(), conn, f=F())
+    assert t.kept == 2 and not sp.tabs
 
 
 def test_walled_results_page_twice_stops_blocked(conn):
-    sp = Page({"jobs.htm": "<html><body>home</body></html>"}, status={"jobs.htm": 403})
+    sp = Tab({None: []}, status=403)
     with pytest.raises(Blocked, match="403"):
-        run(sp, Page({}), conn)
-    assert len(sp.visited) == 1 and len(sp.tabs) == 1      # no location retry after a wall: stop
+        run(sp, JobTab(), conn)
+    assert len(sp.visited) == 1 and len(sp.tabs) == 1 and not sp.clicks
 
 
 def test_job_page_429_with_the_posting_is_read(conn):
-    sp = Page({"p=2": results(), "jobs.htm": results("1", "2")})
-    dp = Page(details(1, 2), status={"jl=": 429})
-    run(sp, dp, conn)
-    got = saved(conn)
-    assert len(dp.visited) == 2 and not dp.tabs and all(p["description_text"].startswith("Build") for p in got.values())
+    sp = Tab({None: ids(100, 102)})
+    dp = JobTab(status=429)
+    run(sp, dp, conn, f=F())
+    assert len(dp.visited) == 2 and not dp.tabs
+    assert all(p["description_text"].startswith("Build") for p in saved(conn).values())
 
 
-def test_walled_job_page_is_retried_once_then_the_page_is_saved_and_the_run_stops(conn):
-    sp = Page({"p=2": results("9"), "jobs.htm": results("1", "2", "3")})
-    dp = Page({}, status={"jl=": 429}, fresh_routes=details(1))   # job 1's retry works; job 2's does not
-    t = br.Tally(conn, "glassdoor")
+def test_walled_job_page_retried_once_then_page_saved_and_run_stops(conn):
+    sp = Tab({None: ids(100, 103)}, per_page=3)
+    dp = JobTab(routes={}, status=429, fresh_routes={"jl=100": DESC})    # job 100's retry works; 101's doesn't
     with pytest.raises(Blocked, match="429"):
-        glassdoor._search(sp, dp, "software engineer", F(location="Vancouver, BC"), P, t, "r", signed_in=False)
+        run(sp, dp, conn, f=F())
     got = saved(conn)
-    assert set(got) == {"1", "2", "3"}                     # the rest of the page kept, from the cards
-    assert got["1"]["description_text"].startswith("Build")
-    assert got["2"]["description_text"] is None and got["3"]["description_text"] is None
-    assert len(dp.visited) == 2 and len(dp.tabs) == 2      # job 3 never requested; one retry per walled page
-    assert len(sp.visited) == 1                            # no page 2 after the block
-
-
-def test_cloudflare_on_results_page_waits_for_the_owner(conn, monkeypatch):
-    cleared = []
-    titles = {"jobs.htm": lambda: "Jobs" if cleared else "Just a moment..."}
-    sp = Page({"p=2": results("1"), "jobs.htm": results("1")}, status={"jobs.htm": 403}, titles=titles)
-
-    def owner(page, blocked, src, what):
-        cleared.append(what)
-        return True
-    monkeypatch.setattr(br, "wait_for_owner", owner)
-    t = run(sp, Page({}), conn)
-    assert cleared == ["Cloudflare check on a results page"] and t.kept == 1 and not sp.tabs
-
-
-def test_cloudflare_not_cleared_stops(conn, monkeypatch):
-    sp = Page({"jobs.htm": results("1")}, titles={"jobs.htm": "Just a moment..."})
-    monkeypatch.setattr(br, "wait_for_owner", lambda *a: False)
-    with pytest.raises(Blocked, match="Cloudflare"):
-        run(sp, Page({}), conn)
-    assert len(sp.visited) == 1 and not saved(conn)
+    assert set(got) == {"100", "101", "102"} and got["100"]["description_text"].startswith("Build")
+    assert got["101"]["description_text"] is None and got["102"]["description_text"] is None
+    assert len(dp.visited) == 2 and len(dp.tabs) == 2 and not sp.clicks   # job 102 never requested, no paging
 
 
 def test_job_seen_in_an_earlier_search_gets_no_second_job_page(conn):
-    sp = Page({"p=2": results(), "jobs.htm": results("1")})
-    dp = Page(details(1))
+    sp = Tab({None: ids(100, 101)})
+    dp = JobTab()
     t = br.Tally(conn, "glassdoor")
     for term in ("software engineer", "software developer"):
-        glassdoor._search(sp, dp, term, F(location="Vancouver, BC"), P, t, "r", signed_in=False)
+        gd._search(sp, dp, term, F(), P, t, "r", signed_in=False)
     assert len(dp.visited) == 1 and t.kept == 2
 
 
 def test_no_user_agent_override():
-    assert glassdoor.UA is None
+    assert gd.UA is None
