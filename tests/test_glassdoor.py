@@ -27,6 +27,7 @@ def conn(tmp_path, monkeypatch):
     for name in ("DELAY", "JITTER", "PAGE_DELAY", "RETRY_WAIT", "SETTLE_S"):
         monkeypatch.setattr(gd, name, 0)
     monkeypatch.setattr(br, "POLL", 0)
+    monkeypatch.setattr(gd, "_challenge_wait", lambda: 0.2)
     c = db.connect(tmp_path / "t.db")
     yield c
     c.close()
@@ -113,7 +114,7 @@ class Tab:
 
     def __init__(self, by_loc, *, per_page=2, options=(), form=True, load_more_errors=(), try_again_ok=(),
                  load_more_adds=True, cloudflare_after_submit=False, status=None, fresh=None, error_on_open=False,
-                 enter_submits=False, covered=(), chip_sets_from_age=False):
+                 enter_submits=False, covered=(), chip_sets_from_age=False, cf_polls=None, cf_always=False):
         self.by_loc, self.per_page, self.options, self.form = by_loc, per_page, list(options), form
         self.load_more_errors, self.try_again_ok = list(load_more_errors), list(try_again_ok)
         self.load_more_adds, self.cf_after_submit, self.status = load_more_adds, cloudflare_after_submit, status
@@ -122,6 +123,7 @@ class Tab:
         self.keyboard, self.typed, self.picked, self.loc, self.shown, self.cf = Keyboard(self), "", None, None, 0, False
         self.enter_submits, self.covered, self.chip_sets_from_age = enter_submits, set(covered), chip_sets_from_age
         self.highlight, self.escapes, self.keys = 0, 0, []
+        self.cf_polls, self.cf_always, self.reloads = cf_polls, cf_always, 0   # cf_polls: clears on its own
 
     # navigation
     def goto(self, url, **kw):
@@ -131,6 +133,7 @@ class Tab:
         return type("Resp", (), {"status": self.status})() if self.status else None
 
     def reload(self, **kw):
+        self.reloads += 1
         self.cf = False
 
     def wait_for_load_state(self, *a, **kw):
@@ -216,7 +219,10 @@ class Tab:
         return listing(self.by_loc[self.loc][:self.shown])
 
     def title(self):
-        return "Just a moment..." if self.cf else "Jobs"
+        if self.cf and self.cf_polls is not None:
+            self.cf_polls -= 1
+            self.cf = self.cf_polls > 0
+        return "Just a moment..." if (self.cf or self.cf_always) else "Jobs"
 
     def wait_for_selector(self, sel, **kw):
         if sel == S["suggestion"]:
@@ -233,8 +239,8 @@ class Tab:
 class JobTab:
     """The job-page tab: serves DESC for every job, or per-job HTML; `status` on every goto."""
 
-    def __init__(self, routes=None, status=None, fresh_routes=None):
-        self.routes, self.status, self.fresh_routes = routes, status, fresh_routes
+    def __init__(self, routes=None, status=None, fresh_routes=None, cf=False, fresh_cf=False):
+        self.routes, self.status, self.fresh_routes, self.cf, self.fresh_cf = routes, status, fresh_routes, cf, fresh_cf
         self.url, self.visited, self.tabs, self.keyboard, self.closed = "", [], [], Keyboard(), False
 
     def goto(self, url, **kw):
@@ -248,7 +254,8 @@ class JobTab:
 
         class Ctx:
             def new_page(self):
-                tab = JobTab(outer.fresh_routes if outer.fresh_routes is not None else outer.routes, outer.status)
+                tab = JobTab(outer.fresh_routes if outer.fresh_routes is not None else outer.routes, outer.status,
+                             cf=outer.fresh_cf)
                 outer.tabs.append(tab)
                 return tab
         return Ctx()
@@ -262,7 +269,7 @@ class JobTab:
         return next((v for k, v in self.routes.items() if k in self.url), "<html><body></body></html>")
 
     def title(self):
-        return "Job"
+        return "Just a moment..." if self.cf else "Job"
 
     def wait_for_selector(self, sel, **kw):
         pass
@@ -445,20 +452,55 @@ def test_error_state_on_opening_goes_through_the_same_retry(conn):
     assert sp.clicks == ["try_again"] and t.kept == 2
 
 
-def test_cloudflare_after_submit_waits_for_the_owner_then_blocked(conn, monkeypatch):
-    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True)
-    waits = []
-    monkeypatch.setattr(br, "wait_for_owner", lambda page, blocked, src, what: waits.append(what) or False)
-    with pytest.raises(Blocked, match="Cloudflare check not cleared"):
-        run(sp, JobTab(), conn)
-    assert len(waits) == 1 and sp.clicks == ["location_input", "suggestion", "search_button"] and not sp.tabs
+@pytest.fixture
+def no_owner(monkeypatch):
+    """The owner doesn't clear Cloudflare checks (2026-12-13): the owner wait must never run for one."""
+    def fail(*a, **kw):
+        raise AssertionError("owner wait used for a Cloudflare check")
+    monkeypatch.setattr(br, "wait_for_owner", fail)
 
 
-def test_cloudflare_cleared_by_the_owner_continues(conn, monkeypatch):
-    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True)
-    monkeypatch.setattr(br, "wait_for_owner", lambda *a: True)
+def test_cloudflare_that_clears_on_its_own_needs_no_retry(conn, no_owner, steps):
+    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True, cf_polls=3)
     t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=2))
-    assert t.kept == 2
+    assert t.kept == 2 and not sp.tabs and sp.reloads == 0
+    assert ("cloudflare_cleared", {"where": "the search with the location set", "how": "waited"}) in steps
+
+
+def test_cloudflare_still_there_retried_once_in_a_fresh_tab(conn, no_owner, steps):
+    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True)
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=2))
+    assert len(sp.tabs) == 1 and sp.tabs[0].closed and len(sp.tabs[0].visited) == 1
+    assert sp.reloads == 1 and t.kept == 2          # the results tab is reloaded once with the clearance
+    assert any(k == "cloudflare_cleared" and v["how"] == "fresh tab" for k, v in steps)
+
+
+def test_cloudflare_in_the_fresh_tab_too_stops_blocked(conn, no_owner, steps):
+    sp = Tab({None: [], "Vancouver, BC": VAN}, options=["Vancouver, BC"], cloudflare_after_submit=True,
+             fresh={"cf_always": True})
+    with pytest.raises(Blocked, match="did not clear"):
+        run(sp, JobTab(), conn)
+    assert len(sp.tabs) == 1 and sp.tabs[0].closed and sp.reloads == 0 and not saved(conn)
+    assert sp.clicks == ["location_input", "suggestion", "search_button"]      # nothing more after the block
+    assert [k for k, _ in steps if k.startswith("cloudflare")] == ["cloudflare", "cloudflare_blocked"]
+
+
+def test_cloudflare_on_a_job_page_read_from_the_fresh_tab(conn, no_owner):
+    sp = Tab({None: ids(100, 101)})
+    dp = JobTab(cf=True)                                          # the first job page: a check that stays
+    run(sp, dp, conn, f=F())
+    assert len(dp.visited) == 1 and len(dp.tabs) == 1 and dp.tabs[0].closed
+    assert saved(conn)["100"]["description_text"].startswith("Build")
+
+
+def test_cloudflare_on_job_pages_everywhere_saves_the_page_then_stops(conn, no_owner):
+    sp = Tab({None: ids(100, 103)}, per_page=3)
+    dp = JobTab(cf=True, fresh_cf=True)
+    with pytest.raises(Blocked, match="Cloudflare"):
+        run(sp, dp, conn, f=F())
+    got = saved(conn)
+    assert set(got) == {"100", "101", "102"} and all(p["description_text"] is None for p in got.values())
+    assert len(dp.visited) == 1 and len(dp.tabs) == 1          # one job page, one retry, then no more
 
 
 # --- HTTP status blocks (as linkedin) ----------------------------------------------------------------

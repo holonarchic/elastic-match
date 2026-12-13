@@ -19,7 +19,7 @@ search (one page each), as linkedin_probe.py --full. Writes spikes/results/glass
 
 "steps" logs every step of the fetcher (glassdoor._step): the URL opened and where it ended, the location
 typed and the suggestions seen, the URL after submitting, the chips, each load-more click and its outcome,
-error states, Try again and fresh-tab outcomes, Cloudflare waits, and per page every new card's location
+error states, Try again and fresh-tab outcomes, Cloudflare waits (cleared on its own, in the fresh tab, or blocked), and per page every new card's location
 and date text (what the include rule saw). Error states, Cloudflare and an unverified location are
 screenshotted (spikes/results/screens/glassdoor/).
 
@@ -38,7 +38,8 @@ NAME = "glassdoor"
 OUT = "glassdoor_full" if FULL else NAME
 PHRASES = ["software developer"]
 SEARCH = {"location": "Vancouver, BC"}
-SHOOT = {"error_state", "try_again", "fresh_tab", "cloudflare", "location_not_verified", "location_box_missing",
+SHOOT = {"error_state", "try_again", "fresh_tab", "cloudflare", "cloudflare_cleared", "cloudflare_blocked",
+         "location_not_verified", "location_box_missing",
          "click_failed", "submitted", "date_chip", "remote_chip"}
 
 recon = {"robots": lib.robots("https://www.glassdoor.com", ["/Job/", "/job-listing/", "/Jobs/", "/partner/"])}
@@ -69,16 +70,6 @@ def step(tab, kind, **facts):
 
 
 glassdoor._step = step
-real_clear = glassdoor._clear_cloudflare
-
-
-def clear_cloudflare(page, where):
-    if glassdoor._cloudflare(page):
-        step(page, "cloudflare", where=where, url=page.url)
-    return real_clear(page, where)
-
-
-glassdoor._clear_cloudflare = clear_cloudflare
 
 
 def nav_summary(conn, entries: list, step_entries: list) -> dict:

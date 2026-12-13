@@ -22,7 +22,7 @@ Glassdoor's error state ("Zzzzzzzz... This page didn't load properly", a "Try ag
 "Show more jobs" click and handled wherever it appears: wait RETRY_WAIT s and click "Try again" once; if the error comes back, reload the
 current URL once in a fresh tab (LinkedIn's retry); still failing, the run stops Blocked, keeping the cards
 already saved. This is the owner's LinkedIn exception to "never retry harder" (2026-12-12), applied here
-at the owner's request (2026-12-13). A Cloudflare check goes to the owner wait, then Blocked: no retries.
+at the owner's request (2026-12-13). A Cloudflare check: see below.
 
 Each kept card's job page is opened in a second tab (2.5 s apart plus up to 1 s of jitter) for the
 description, pay range and company rating; a closed or removed job is skipped. A job given a description
@@ -35,8 +35,9 @@ call for LinkedIn, 2026-12-12, an exception to the package's "never retry harder
 same way); walled again: on a results page the run stops (Blocked); on a job page no more job pages are
 requested, the rest of that results page is saved from the cards alone (descriptions filled on a later
 run), and then the run stops (Blocked), so the source is not recorded as a good fetch. A Cloudflare check
-(results or job page) or a sign-in wall pauses the run for the owner; still there after the wait: Blocked,
-handled the same way. Posts already saved stay saved.
+(results or job page) is not for the owner (owner's call, 2026-12-13): the run waits up to challenge_wait_s
+for it to clear on its own, then after RETRY_WAIT s retries once in a fresh tab, then Blocked, handled the
+same way. A sign-in wall pauses the run for the owner; still there after the wait: Blocked. Posts already saved stay saved.
 
 Pay: a range the employer gives goes to comp_min/comp_max (annualized as careerindex did, hourly x 2080).
 Glassdoor's own "Est." figure is not stated by the posting, so it stays out of the comp columns
@@ -45,6 +46,7 @@ Glassdoor's own "Est." figure is not stated by the posting, so it stays out of t
 from __future__ import annotations
 
 import random
+import sys
 from dataclasses import replace
 import re
 import time
@@ -338,16 +340,62 @@ def _close(tab) -> None:
         pass
 
 
-def _clear_cloudflare(page, where: str) -> None:
-    """A Cloudflare check pauses the run for the owner (Cloudflare serves it with 403, so this runs whatever
-    the status). Not cleared, or back after a reload: Blocked."""
+def _challenge_wait() -> float:
+    return float(br.settings()["challenge_wait_s"])
+
+
+def _wait_clear(page, limit: float) -> bool:
+    """Wait up to `limit` s for a Cloudflare check to clear on its own. True once it has."""
+    end = time.monotonic() + limit
+    while True:
+        try:
+            if not _cloudflare(page):
+                return True
+        except Exception:  # noqa: BLE001 - the page is mid-navigation as the check resolves
+            pass
+        if time.monotonic() >= end:
+            return False
+        time.sleep(br.POLL)
+
+
+def _cloudflare_cleared(page, where: str, *, retry: bool = True):
+    """A Cloudflare check (served with 403, so this runs whatever the status). The owner doesn't clear
+    Cloudflare checks (owner's call, 2026-12-13): wait up to [browser] challenge_wait_s for it to clear on
+    its own; if it is still there, after RETRY_WAIT s open the URL once in a fresh tab and wait the same
+    way (the bounded LinkedIn retry); still there: Blocked. Returns the page to read: `page`, or the fresh
+    tab (the caller reads it, then closes it). `retry=False` for a tab that is already the retry."""
     if not _cloudflare(page):
+        return page
+    limit = _challenge_wait()
+    _step(page, "cloudflare", where=where, url=page.url)
+    print(f"[{SOURCE}] Cloudflare check on {where}: waiting up to {int(limit)} s for it to clear on its own",
+          file=sys.stderr, flush=True)
+    if _wait_clear(page, limit):
+        _step(page, "cloudflare_cleared", where=where, how="waited")
+        return page
+    if retry:
+        tab = _fresh_tab(page, page.url)
+        if tab is not None:
+            if _wait_clear(tab, limit):
+                _step(page, "cloudflare_cleared", where=where, how="fresh tab")
+                return tab
+            _close(tab)
+    _step(page, "cloudflare_blocked", where=where, url=page.url)
+    raise Blocked(f"Cloudflare check on {where} did not clear (waited, then {'one fresh tab' if retry else 'no retry'})")
+
+
+def _clear_cloudflare(page, where: str, *, retry: bool = True) -> None:
+    """_cloudflare_cleared for the results tab, which the UI flow keeps using: if only the fresh tab got
+    through, its clearance cookie is in the shared context, so the tab is closed and the results tab
+    reloaded once; a check there again: Blocked."""
+    got = _cloudflare_cleared(page, where, retry=retry)
+    if got is page:
         return
-    if not br.wait_for_owner(page, _cloudflare, SOURCE, f"Cloudflare check on {where}"):
-        raise Blocked("Cloudflare check not cleared")
+    _close(got)
     page.reload(wait_until="load", timeout=30_000)
     if _cloudflare(page):
-        raise Blocked("Cloudflare check still there after the owner's turn")
+        _step(page, "cloudflare_blocked", where=where, url=page.url)
+        raise Blocked(f"Cloudflare check on {where} back after the fresh tab got through")
 
 
 def _read_detail(dp) -> dict:
@@ -380,8 +428,17 @@ def _detail(dp, href: str, referer: str) -> dict:
         br.goto(dp, href, timeout=8_000, referer=referer, retries=0)
     except Blocked as e:
         status_block = e
-    _clear_cloudflare(dp, "a job page")
-    d = _read_detail(dp)
+    src = _cloudflare_cleared(dp, "a job page")
+    try:
+        d = _read_detail(src)
+    finally:
+        if src is not dp:
+            _close(src)
+    if src is not dp:   # the fresh tab was the one retry; no second one for the status
+        if d["has_description"]:
+            d["served_status"] = "retried"
+            return d
+        raise status_block or Blocked("Cloudflare check on a job page: no posting after the fresh tab")
     if status_block is None or d["has_description"]:
         if status_block is not None:
             d["served_status"] = str(status_block).split()[0]
@@ -545,7 +602,7 @@ def _recover(sp, t: br.Tally, where: str) -> str:
     tab = _fresh_tab(sp, url)
     if tab is not None:
         try:
-            _clear_cloudflare(tab, f"{where} in a fresh tab")
+            _clear_cloudflare(tab, f"{where} in a fresh tab", retry=False)
             r = _settle(tab, _has_listings)
             html = tab.content() if r == "ok" else None
         finally:
