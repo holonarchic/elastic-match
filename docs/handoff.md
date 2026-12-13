@@ -140,4 +140,5 @@ The standard process for probing a new source is the `source-probe` skill (`.cla
 
 ## 2026-12-13: sourcing handoff
 
-- Latest sourcing handoff (the five new job sources, their review findings and the open choices): [handoffs/sourcing-2026-12-13b.md](handoffs/sourcing-2026-12-13b.md).
+- Sourcing handoff, part 2 (the five new job sources, their review findings and the open choices): [handoffs/sourcing-2026-12-13b.md](handoffs/sourcing-2026-12-13b.md).
+- **Latest, part 3** (probing the five sources: LinkedIn passed, the fetcher fixes, the status and next steps for Indeed, Glassdoor, HN Hiring and YC): [handoffs/sourcing-2026-12-13c.md](handoffs/sourcing-2026-12-13c.md).

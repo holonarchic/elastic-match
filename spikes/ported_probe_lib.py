@@ -48,11 +48,12 @@ REGISTRY_DBS = [ROOT / "data" / "elastic-match.db", ROOT / "data" / "autojob.db"
                 ROOT.parents[2] / "data" / "elastic-match.db", ROOT.parents[2] / "data" / "autojob.db"]
 
 
-SHOTS = RESULTS / "screens"
+# One folder per probe script, so probes running in parallel don't number over each other's screenshots.
+SHOTS = RESULTS / "screens" / Path(sys.argv[0]).stem.removesuffix("_probe")
 
 
 def shot(page, label: str) -> str | None:
-    """Viewport screenshot to spikes/results/screens/{n}_{label}.png (git-ignored); returns the path."""
+    """Viewport screenshot to spikes/results/screens/{probe}/{n}_{label}.png (git-ignored); returns the path."""
     try:
         SHOTS.mkdir(parents=True, exist_ok=True)
         path = SHOTS / f"{len(list(SHOTS.glob('*.png'))):02d}_{re.sub(r'[^a-z0-9]+', '-', label.lower())[:40]}.png"

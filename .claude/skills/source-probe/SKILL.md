@@ -12,7 +12,6 @@ The finished examples are the `source-*` skills (ats-boards, wellfound, builtin,
 ## Ground rules (owner decisions)
 
 - **Terms of service:** the owner waived ToS checks for probes on 2026-11-21. Don't stop to read terms. Still record what robots.txt allows and disallows, because it's a cheap fact and the owner may weigh it later (decision 6).
-- **Bot checks are a hard stop.** On a 403, a 429, a Cloudflare "Just a moment…" page or a CAPTCHA, stop. Never retry harder, rotate headers, use stealth or solve the check. Record where it happened (after how many requests, at what rate). If a browser route is worth trying, the owner completes any challenge in their own Chrome.
 - **Polite rates:** one request every 3–4 s for HTML or undocumented routes, about 0.2 s for official JSON APIs. Cap pages. Probes are small, usually 3–80 requests.
 - **Keep context small:** scripts and page JS return counts and trimmed fields, never raw pages. A single HiringCafe page was about 250k tokens.
 - **No PII and no secrets** in scripts or results. `spikes/results/` is git-ignored.
@@ -86,7 +85,7 @@ How the LinkedIn browser probe went from blocked on every run to 206/206 posts. 
 
 **Debugging a block**
 - **The status code isn't the verdict; the content is.** LinkedIn served full search and job pages with HTTP 429 under a sign-in modal. Before calling a page blocked, check whether the data selector is in it. Record both facts for each block: status, and whether the content was present.
-- **Look at the failing page; don't guess.** In probe runs, leave the browser window open on failure until the owner closes it, screenshot every tab (`spikes/results/screens/`, git-ignored), and log each tab's URL and title. The owner's look plus the screenshot found both 429 patterns: content under a modal, and a redirect to the homepage when it's really walled. Note that the probe's results tab and its job tab are different tabs.
+- **Look at the failing page; don't guess.** In probe runs, leave the browser window open on failure until the owner closes it, screenshot every tab (`spikes/results/screens/{probe}/`, git-ignored), and log each tab's URL and title. The owner's look plus the screenshot found both 429 patterns: content under a modal, and a redirect to the homepage when it's really walled. Note that the probe's results tab and its job tab are different tabs.
 - **Compare with the owner's own browser.** If a guest Chrome loads the page and the fetcher doesn't, compare what the two send. The hard-coded user agent claimed Chrome 131 while Chromium 160 ran, so it disagreed with the client hints. Never hard-code a user agent in a browser fetcher; log `browser.version` in recon.
 - **Rate limits tighten across runs close together.** Runs 1, 2 and 5 within about 25 minutes hit a 429 after 7 job pages, then 3, then on the search page. Keep a per-run table (time, where the block came, what was saved), and space retests out instead of reading one bad run as the site's limit.
 
