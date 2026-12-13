@@ -1,0 +1,30 @@
+# alignment: {"id":"state-post","status":"current","drawn_at":"76e30d1eabe8d7b5ed0d345846c1db8d75cdf02e","covers":["autojob/db.py","autojob/normalize.py","autojob/dedupe.py","autojob/tag.py","autojob/rank.py","autojob/apply.py","autojob/prune.py","autojob/fetch.py"],"depicts":[]}
+...@_style
+direction: down
+
+title: "Post lifecycle — Elastic Match\nThe stages a job posting goes through. Each box is a value of\nthe posting's stage in the database; arrows say which step moves it on\ndrawn at 76e30d1 · 2026-12-12" {class: title}
+
+start: "" {shape: circle; width: 16; height: 16; style.fill: "#1F2328"}
+end: "" {shape: circle; width: 16; height: 16; style.fill: "#1F2328"; style.double-border: true}
+
+fetched: "fetched\nDownloaded from a job board,\nnot yet checked" {class: system}
+needs_extraction: "needs_extraction\nCode couldn't read the page. An AI worker\nshould fill in the fields and send it back\nto fetched; that step isn't built yet" {class: [system; attention]}
+normalized: "normalized\nCleaned into one format:\nlocation, remote, pay, dates" {class: system}
+deduped: "deduped\nConfirmed as the one copy\nof this job" {class: system}
+tagged: "tagged\nLabelled with seniority,\nrole and years asked for" {class: system}
+scored: "scored\nChecked against hard rules\nand given a fit score" {class: system}
+queued: "queued\nThe owner chose to apply;\nkept forever for experiments" {class: system}
+dropped: "dropped\nUnusable posting, parked\nuntil the owner retries it" {class: system}
+duplicate: "duplicate\nSame job as another posting;\nlinked to that one" {class: system}
+
+start -> fetched: "a source download saves it" {class: sync}
+fetched -> normalized: "cleanup reads it" {class: sync}
+fetched -> needs_extraction: "unreadable;\npage text kept" {class: sync}
+fetched <-> dropped: "unreadable, no page kept;\nthe owner can retry it" {class: sync}
+normalized -> deduped: "first copy" {class: sync}
+normalized -> duplicate: "seen before" {class: sync}
+deduped -> tagged: "labelling" {class: sync}
+tagged -> scored: "fails a hard rule, or\nthe AI fit score is saved" {class: sync}
+scored -> queued: "owner picks it\nfrom the shortlist" {class: sync}
+fetched -> end: "cleanup: posting expired" {class: async}
+scored -> end: "cleanup: posting expired" {class: async}

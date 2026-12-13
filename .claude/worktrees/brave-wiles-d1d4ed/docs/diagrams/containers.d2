@@ -1,0 +1,41 @@
+# alignment: {"id":"containers","status":"current","drawn_at":"76e30d1eabe8d7b5ed0d345846c1db8d75cdf02e","covers":["elastic_match/**",".claude/**","config/**","templates/**"],"depicts":["greenhouse","lever","ashby","workday","careers-pages","github","typst"]}
+...@_style
+direction: down
+
+title: "Containers — Elastic Match\nThe running pieces and where data is kept;\neverything runs on the owner's computer\ndrawn at 76e30d1 · 2026-12-12" {class: title}
+
+owner: "Owner (the job seeker)\nStarts the daily session,\npicks jobs, approves changes" {class: actor}
+
+session: "Claude session (Claude Code on the owner's computer)" {
+  class: boundary
+  skills: "Playbooks (skills)\nStep-by-step instructions Claude follows:\nrun the daily pipeline, fetch jobs,\nbuild the career profile, update public profiles" {class: system}
+  agents: "Helper AI workers (subagents)\nSmall focused AI jobs run in parallel:\nfetch one source, read messy postings,\nscore job fit, tailor one resume" {class: system}
+}
+
+cli: "Pipeline commands (elastic_match)\nPython programs, one per pipeline step.\nDo all the mechanical work and never call an AI;\nthe session decides when each runs" {class: system}
+
+local: "Files on the owner's computer (private, never committed to git)" {
+  class: boundary
+  db: "Pipeline database (SQLite)\nEvery job posting and where it is in the pipeline,\napplications, outcomes, run logs" {class: store}
+  brand: "Career profile\nThe approved, fact-checked list of the owner's\nroles, projects and skills (brand.yaml)\nplus a short summary for the AI workers" {class: store}
+  refs: "Raw source material\nOld resumes and notes the profile\nwas built from; personal, never published" {class: store}
+  outputs: "Generated files\nResume PDFs, the portfolio website,\ndrafts of profile updates for review" {class: store}
+}
+
+outside: "Outside services" {
+  class: boundary
+  grid-columns: 1
+  grid-gap: 12
+  sources: "Job-board services\nGreenhouse, Lever, Ashby, Workday\nand company career pages" {class: external}
+  github: "GitHub\nCommunity lists of company job boards;\nthe owner's public profile" {class: external}
+  typst: "Typst\nTurns resume text into a PDF" {class: external}
+}
+
+owner -> session.skills: "asks for a run, picks jobs,\napproves changes" {class: sync}
+session.skills -> session.agents: "hands out batches of work" {class: async}
+session.skills -> cli: "runs each pipeline step" {class: sync}
+session.agents -> cli: "fetch their work and\nsave their answers" {class: sync}
+session.skills -> local.refs: "reads when building\nthe career profile" {class: sync}
+cli -> local: "reads and updates the database;\nchecks and summarises the career profile" {class: sync}
+cli -> local.outputs: "writes PDFs, site\nand drafts" {class: sync}
+cli -> outside: "downloads postings, finds company\nboards, compiles resume PDFs" {class: sync}

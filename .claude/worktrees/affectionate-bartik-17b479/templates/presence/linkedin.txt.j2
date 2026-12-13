@@ -1,0 +1,57 @@
+{#- LinkedIn text block for manual paste. Every value comes from brand.yaml (autojob.presence). -#}
+HEADLINE
+{{ headline or name }}
+
+ABOUT
+{% if headline %}{{ headline }}.{% endif %}{% for r in current %} {{ r.title }} at {{ r.employer }}.{% endfor %}{% if top_skills %} Skills: {{ top_skills | join(", ") }}.{% endif %}
+
+
+EXPERIENCE
+{% for r in roles %}
+
+{{ r.title }}
+{{ r.employer }}{% if r.location %} · {{ r.location }}{% endif %}
+
+{% if r.span %}{{ r.span }}
+{% endif %}
+{% for b in r.bullets %}
+• {{ b }}
+{% endfor %}
+{% endfor %}
+{% if projects %}
+
+PROJECTS
+{% for p in projects %}
+
+{{ p.name }}{% if p.span %} ({{ p.span }}){% endif %}
+
+{% if p.url %}{{ p.url }}
+{% endif %}
+{% for b in p.bullets %}
+• {{ b }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if education %}
+
+EDUCATION
+{% for e in education %}
+{{ e.institution }}: {{ e.degree }}{% if e.field %}, {{ e.field }}{% endif %}{% if e.span %} ({{ e.span }}){% endif %}
+
+{% for b in e.notes %}
+• {{ b }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if skills %}
+
+SKILLS
+{{ skills | join(", ") }}
+{% endif %}
+{% if achievements %}
+
+HONORS AND AWARDS
+{% for a in achievements %}
+• {{ a }}
+{% endfor %}
+{% endif %}

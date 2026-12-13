@@ -1,0 +1,27 @@
+{#- Layout. Text here is headings and labels only; every fact comes from `site` (elastic_match.site.public_view). -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% set page_title = site.name ~ (" | " ~ site.headline if site.headline else "") %}
+{% set page_desc = site.headline or site.name %}
+<title>{{ page_title }}</title>
+<meta name="description" content="{{ page_desc }}">
+<meta name="author" content="{{ site.name }}">
+<meta name="color-scheme" content="light dark">
+<meta name="generator" content="{{ generator }}">
+{% if brand_version %}
+<meta name="brand-version" content="{{ brand_version }}">
+{% endif %}
+<meta property="og:type" content="profile">
+<meta property="og:title" content="{{ page_title }}">
+<meta property="og:description" content="{{ page_desc }}">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{% block body %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,84 @@
+{#- Ported from careerindex modern.typ.njk (decision 23). Every {{ value }} is Typst-escaped by elastic_match.resume. -#}
+{%- set labels = {"language": "Languages", "framework": "Frameworks", "platform": "Platforms", "tool": "Tools", "domain": "Domains", "practice": "Practices"} -%}
+#let accent = rgb(30, 64, 175)
+
+#set page(paper: "us-letter", margin: (top: 1.4cm, bottom: 1.4cm, left: 1.7cm, right: 1.7cm))
+#set text(font: ("Libertinus Sans", "Segoe UI", "Arial", "Libertinus Serif"), size: 10pt)
+#set par(justify: false)
+#set list(indent: 1.2em, spacing: 3pt)
+
+#show heading.where(level: 1): it => [
+  #v(10pt, weak: true)
+  #block(below: 4pt, width: 100%)[
+    #text(fill: accent, size: 11.5pt, weight: "bold")[#it.body]
+    #v(2pt, weak: true)
+    #line(length: 100%, stroke: (paint: accent, thickness: 0.5pt))
+  ]
+]
+
+#text(size: 20pt, weight: "bold", fill: accent)[{{ name }}] \
+{% if headline %}
+#text(size: 11pt)[{{ headline }}] \
+{% endif %}
+#text(size: 9pt)[{{ contact | join("  •  ") }}]
+
+= Summary
+{{ summary }}
+
+= Experience
+{% for job in experience %}
+#grid(columns: (1fr, auto), align: (left + top, right + top), row-gutter: 3pt,
+  [*{{ job.role }}*], [#text(size: 9pt)[_{{ job.span }}_]],
+  [#text(fill: accent)[_{{ job.company }}_]], [#text(size: 9pt)[{{ job.location or "" }}]],
+)
+{% for bullet in job.bullets %}
+- {{ bullet }}
+{% endfor %}
+{% if not loop.last %}
+#v(4pt)
+{% endif %}
+{% endfor %}
+{% if projects %}
+
+= Projects
+{% for p in projects %}
+#grid(columns: (1fr, auto), align: (left + top, right + top), row-gutter: 3pt,
+  [*{{ p.name }}*{% if p.url %} #h(0.4em) #text(size: 8.5pt, fill: accent)[{{ p.url }}]{% endif %}], [#text(size: 9pt)[_{{ p.span }}_]],
+)
+{% for bullet in p.bullets %}
+- {{ bullet }}
+{% endfor %}
+{% if not loop.last %}
+#v(4pt)
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if skills %}
+
+= Skills
+#grid(columns: (auto, 1fr), column-gutter: 0.8em, row-gutter: 0.35em,
+{% for cat, names in skills.items() %}
+  [*{{ labels.get(cat, cat) }}*], [{{ names | join(" • ") }}],
+{% endfor %}
+)
+{% endif %}
+{% if education %}
+
+= Education
+{% for edu in education %}
+#grid(columns: (1fr, auto), align: (left + top, right + top), row-gutter: 3pt,
+  [*{{ edu.institution }}*], [#text(size: 9pt)[_{{ edu.year or "" }}_]],
+  [_{{ edu.degree }}{% if edu.field %}, {{ edu.field }}{% endif %}_], [],
+)
+{% if not loop.last %}
+#v(4pt)
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if achievements %}
+
+= Achievements
+{% for a in achievements %}
+- {{ a }}
+{% endfor %}
+{% endif %}

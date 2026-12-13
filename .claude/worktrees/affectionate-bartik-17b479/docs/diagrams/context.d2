@@ -1,0 +1,31 @@
+# alignment: {"id":"context","status":"current","drawn_at":"76e30d1eabe8d7b5ed0d345846c1db8d75cdf02e","covers":["autojob/**",".claude/**","config/**","templates/**"],"depicts":["github","greenhouse","lever","ashby","workday","careers-pages","typst","jira"]}
+...@_style
+direction: down
+
+title: "Context — Elastic Match\nWho uses it and which outside services it talks to\ndrawn at 76e30d1 · 2026-12-12" {class: title}
+
+owner: "Owner (the job seeker)\nStarts one working session a day,\npicks which jobs to apply to\nand approves anything made public" {class: actor}
+
+autojob: "Elastic Match\nFinds job postings, scores how well each one fits,\nwrites a truthful tailored resume for the best ones\nand tracks which applications get replies.\nRuns as Python commands driven by a Claude session." {class: system}
+
+feeds: "Where job postings come from (public, no login)" {
+  class: boundary
+  grid-columns: 2
+  grid-gap: 16
+  greenhouse: "Greenhouse\nJob-board service many companies use;\nread through its public jobs API" {class: external}
+  lever: "Lever\nAnother hiring platform;\nread through its public postings API" {class: external}
+  ashby: "Ashby\nA third hiring platform;\nread through its public job-board API" {class: external}
+  workday: "Workday\nLarge-employer careers sites;\nsearched through their JSON API" {class: external}
+  careers-pages: "Company career pages\nEmployers' own websites,\nchecked for new job listings" {class: external}
+}
+
+github: "GitHub\nHosts this code; community lists of\ncompany job boards; the owner's profile" {class: external}
+typst: "Typst\nTypesetting program on this computer\nthat turns a resume into a PDF" {class: external}
+jira: "Jira (project ELM)\nWhere the work is planned:\nspecs, tasks and what was decided" {class: external}
+
+owner -> autojob: "asks for a daily run,\npicks jobs, approves changes" {class: sync}
+autojob -> owner: "sends back reports, shortlists\nand drafts to review" {class: async}
+autojob -> feeds: "downloads and searches\nopen job postings" {class: sync}
+autojob -> github: "finds more company boards,\nreads the public profile" {class: sync}
+autojob -> typst: "builds resume PDFs" {class: sync}
+owner -> jira: "plans and tracks the work" {class: sync}

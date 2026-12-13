@@ -1,0 +1,272 @@
+# Search profile: tech roles, Vancouver or remote open to Canada.
+#
+# A profile is everything domain-specific about a search: what roles count (intents), what
+# locations count (location rules) and how each source's own vocabulary expresses those
+# intents. The code (autojob/search_map.py), the fetch skills and the coordinator know
+# nothing about software or Vancouver; swap the profile and the same pipeline searches for
+# general professional jobs, retail, anything. Copy this file to start a new profile.
+#
+# Decision 8: fetchers narrow with each site's own parameters, then apply the include rule
+# (role + location). Seniority, years asked and fit are never filters; they are tags.
+#
+# Regexes are Python syntax, run case-insensitively. Titles are normalized first:
+# lowercased, with - _ / | , ( ) : turned into spaces, so URL slugs match like titles.
+
+name = "tech-vancouver"
+description = "Software / mobile / data / AI roles (plus game studios, QA) in Vancouver or remote open to Canada"
+version = 2
+updated = "2026-11-21"
+
+# ---------------------------------------------------------------------------------------
+# Intents: role families. A title matching any enabled intent passes the role rule.
+#   tier is a free label (core / bonus / adjacent here) carried into tags.
+#   queries: phrases for sites with free-text search.
+# ---------------------------------------------------------------------------------------
+
+[intents.software]
+tier = "core"
+enabled = true
+queries = ["software engineer", "software developer", "full stack developer", "backend engineer", "frontend developer"]
+include = [
+  '\b(software|swe|sde)\b',
+  '\bdeveloper\b',
+  '\bprogrammer\b',
+  '\b(back ?end|front ?end|full ?stack)\b',
+  '\b(web|application|platform|product|systems?|integrations?|api|cloud|embedded) (engineer|developer)\b',
+  '\b(python|java|javascript|typescript|react|node(js)?|c#|\.net|dotnet|golang|ruby|rails|php|c\+\+|rust|scala) (engineer|developer)\b',
+  '\bforward deployed engineer\b',
+  '\bmember of (the )?technical staff\b',
+  # bare "Engineer II" / "Staff Engineer (Platform)"; the level words are all levels, so no seniority bias
+  '^((senior|sr\.?|junior|jr\.?|intermediate|associate|staff|lead|principal|distinguished|founding) )?engineer\b',
+]
+
+[intents.mobile]
+tier = "core"
+enabled = true
+queries = ["android developer", "mobile developer", "ios developer"]
+include = [
+  '\b(android|ios|mobile|flutter|react native|swiftui)\b.*\b(engineer|developer|dev|programmer)\b',
+  '\b(engineer|developer)\b.*\b(android|ios|mobile)\b',
+]
+
+[intents.data]
+tier = "core"
+enabled = true
+queries = ["data engineer"]
+include = [
+  '\bdata (engineer|engineering|platform|infrastructure|pipelines?|integration|warehouse|architect)\b',
+  '\banalytics engineer\b',
+  '\betl\b',
+  '\bbig data\b',
+  '\b(spark|databricks|snowflake|dbt|kafka) (engineer|developer)\b',
+  '\bdatabase (engineer|developer)\b',
+]
+
+[intents.ai]
+tier = "core"
+enabled = true
+queries = ["machine learning engineer", "ai engineer", "llm engineer"]
+include = [
+  '\b(machine learning|ml|ai|llm|genai|generative ai|nlp|mlops|artificial intelligence|agentic|computer vision|deep learning)\b.*\b(engineer|developer|scientist|researcher|builder|architect|swe)\b',
+  '\b(engineer|developer)\b.*\b(machine learning|ml|ai|llm|agentic)\b',
+  '\bapplied (ai|ml|scientist)\b',
+  '\bprompt engineer\b',
+]
+
+[intents.game]
+tier = "bonus"
+enabled = true
+queries = ["game developer", "gameplay programmer"]
+include = [
+  '\b(game|gameplay|unity|unreal|graphics|rendering|engine) (programmer|engineer|developer)\b',
+  '\bgame (dev|developer|programmer|engineer)\b',
+]
+
+[intents.qa]
+tier = "adjacent"
+enabled = true          # real fits seen in probes (Suger, Altinity QA)
+queries = ["qa engineer", "test automation engineer"]
+include = [
+  '\b(qa|quality assurance|test|testing|automation|quality) (engineer|developer|analyst)\b',
+  '\bsdet\b',
+  '\b(software|developer|engineer) in test\b',
+]
+
+[intents.devops]
+tier = "adjacent"
+enabled = false         # not in the target profile
+queries = ["devops engineer", "site reliability engineer"]
+include = ['\b(devops|dev ops|site reliability|sre|infrastructure|cloud|platform) engineer\b']
+
+[intents.security]
+tier = "adjacent"
+enabled = false         # 1Password Security Engineer counted as a fit in the seniority scan
+queries = ["security engineer", "application security engineer"]
+include = ['\b(security|appsec|application security|product security|cloud security|identity) engineer\b']
+
+# ---------------------------------------------------------------------------------------
+# Role exclusions: look-alikes the broad patterns catch. Ignored when `override` matches.
+# Never put seniority words here (decision 8).
+# ---------------------------------------------------------------------------------------
+[exclude]
+patterns = [
+  '\b(mechanical|civil|electrical|electronics|structural|chemical|biomedical|bioprocess|process|manufacturing|hardware|rf|field|sales|presales|pre sales|network|facilities|maintenance|mining|geotechnical|environmental|industrial|validation|clinical|aerospace|optical|nuclear|petroleum|traffic|transportation|water|hvac|plumbing) (engineer|engineering|technician|designer)\b',
+  '\b(business|real estate|land|property) develop',
+  '\bai (trainer|tutor|rater)\b',
+  '\bdata annotation (specialist|analyst|associate|expert)\b|\bannotator\b',
+  '\bdeveloper (marketing|community)\b',
+  '\btechnician\b',
+]
+override = '\b(software|firmware)\b'
+
+# ---------------------------------------------------------------------------------------
+# Location rules, evaluated top to bottom; the first rule that applies sets the scope tag
+# and keep/drop. A rule applies when ALL of its conditions hold:
+#   match     regex on the location string (after `strip` removes look-alikes)
+#   remote    true = only if the `remote` regex matches; false = only if it doesn't
+#   unscoped  true = only if nothing but remote words is left (no place named)
+# A rule with no conditions always applies. If none applies: scope "none", keep = default_keep.
+# Fetchers build one location string per post from every location field and append
+# "remote" when a structured flag says so (workplaceType, isRemote, TELECOMMUTE, ...).
+# ---------------------------------------------------------------------------------------
+[location]
+remote = '\b(remote|anywhere|distributed|work from home|wfh|telecommute|virtual)\b'
+default_keep = false
+
+[[location.rules]]
+scope = "vancouver"
+keep = true
+match = '\b(vancouver|burnaby|richmond,? bc|surrey|new westminster|coquitlam|port moody|langley|delta,? bc|lower mainland|british columbia)\b|(?-i:\bBC\b)'
+strip = '\bvancouver,? (wa|washington)\b'
+
+[[location.rules]]
+scope = "canada_remote"
+keep = true
+remote = true
+match = '\b(canada|canadian|toronto|ontario|montreal|quebec|ottawa|calgary|alberta|edmonton|waterloo|winnipeg|halifax|victoria,? bc|saskatchewan|manitoba|nova scotia)\b|(?-i:\bCAN\b)'
+
+[[location.rules]]
+scope = "excluded_remote"
+keep = false
+remote = true
+match = '(?-i:\bUS\b)|\b(usa|u\.s\.|united states|us only|emea|europe|eu|uk|united kingdom|germany|india|latam|latin america|apac|asia|australia|mexico|brazil|argentina|philippines)\b'
+
+[[location.rules]]
+scope = "wide_remote"
+keep = true
+remote = true
+match = '\b(north america|americas|worldwide|global|anywhere|international)\b'
+
+[[location.rules]]
+scope = "remote_unscoped"      # bare "Remote": kept and tagged; tagging resolves it
+keep = true
+remote = true
+unscoped = true
+
+[[location.rules]]
+scope = "excluded_remote"      # "New York remote", "Remote - Poland": a non-Canadian place
+keep = false
+remote = true
+
+[[location.rules]]
+scope = "other_canada"         # on-site/hybrid elsewhere in Canada: not pursued
+keep = false
+match = '\b(canada|canadian|toronto|ontario|montreal|quebec|ottawa|calgary|alberta|edmonton|waterloo|winnipeg|halifax|saskatchewan|manitoba|nova scotia)\b|(?-i:\bCAN\b)'
+
+# ---------------------------------------------------------------------------------------
+# Matching (decision 20), after dedupe. Nothing here drops a post: posts that fail [hard] get
+# no LLM read and rank at the bottom; prune clears them in time.
+# ---------------------------------------------------------------------------------------
+[hard]
+include_rule = true            # re-check the role + location include rule (catches extracted/aggregator posts)
+exclude_seniority = []         # seniority tags that skip the LLM read, e.g. ["director"]; empty = seniority never gates (decision 8)
+ban_companies = []             # case-insensitive regex on the company name, e.g. ['^acme\b']; owner's list
+ban_domains = []               # host of the apply/post URL, e.g. ["badjobs.example"]; subdomains match too
+require_keywords = []          # at least one must match; plain words, or 're:' + regex
+exclude_keywords = []          # any match fails the post; plain words, or 're:' + regex
+keyword_fields = ["title"]     # post columns searched: title, company, description_text
+
+# Rule score (0-100): orders posts before, or without, an LLM read. Weights are additive.
+# Owner to confirm the numbers.
+[rank]
+tier = { core = 35, bonus = 25, adjacent = 15 }                                   # best matched intent's tier
+scope = { vancouver = 30, canada_remote = 30, wide_remote = 20, remote_unscoped = 10 }
+seniority = { junior = 20, mid = 20, unknown = 12, senior = 5, intern = 5 }       # tags not listed score 0
+years_max = 4                  # +10 when the post asks for at most this many years, or doesn't say
+fresh_days = 14                # +5 when posted within this many days
+
+# ---------------------------------------------------------------------------------------
+# Sources used by this profile, and their vocabulary for its intents. A source that isn't
+# listed here is not fetched for this profile. Facts about a site (endpoints, traps,
+# valid values) live in its source-* skill; only the mapping lives here.
+#   mode = native     the site narrows by these params; the include rule still runs after
+#          slug       match titles from URLs before fetching details
+#          local      no site search; fetch all, apply the include rule before storing
+#          prefilter  free text; loose prefilter, then an LLM parse
+#          discovery  feeds the company registry only; no role filter
+# ---------------------------------------------------------------------------------------
+
+[sources.greenhouse]           # boards come from the registry, picked by the location rules above (decision 21)
+mode = "local"
+
+[sources.lever]
+mode = "local"
+
+[sources.ashby]
+mode = "local"
+
+[sources.wellfound]
+mode = "native"
+city = "vancouver"
+remote_pages = true
+catch_all = ["location/vancouver"]
+[sources.wellfound.params]
+software = ["software-engineer", "full-stack-engineer", "backend-engineer", "frontend-engineer", "python-developer"]
+mobile = ["android-developer", "mobile-developer", "ios-developer"]
+data = ["data-engineer"]
+ai = ["machine-learning-engineer", "ai-engineer"]
+game = ["game-developer"]
+qa = ["qa-engineer"]
+devops = ["devops-engineer"]
+
+[sources.builtin]
+mode = "native"
+site = "https://builtinvancouver.org"
+incremental = "daysSinceUpdated=7"
+[sources.builtin.params]
+software = ["/jobs/dev-engineering"]
+mobile = ["/jobs/dev-engineering/mobile"]
+data = ["/jobs/data-analytics/data-engineering"]
+ai = ["/jobs/dev-engineering/artificial-intelligence"]
+game = ["/jobs/dev-engineering?search=game"]
+qa = ["/jobs/dev-engineering/qa"]
+devops = ["/jobs/dev-engineering/devops"]
+
+[sources.hiringcafe]
+mode = "native"
+params_from = "queries"        # one searchState.searchQuery series per intent query
+locations = "unmapped"         # default = visitor geo-IP country (Canada); map a Vancouver object in the UI
+filters = "unmapped"
+
+[sources.hn_whoishiring]
+mode = "prefilter"
+
+[sources.jobfairr]
+mode = "slug"
+
+[sources.tracker_repos]
+mode = "discovery"
+
+[sources.workday]              # boards come from the registry, picked by the location rules above (decision 21)
+mode = "native"                # searchText per phrase on big boards; small boards are walked whole
+[sources.workday.params]       # searchText phrases (also match descriptions; results come by relevance)
+software = ["software engineer", "software developer", "full stack developer"]
+mobile = ["mobile developer", "android developer", "ios developer"]
+data = ["data engineer"]
+ai = ["machine learning engineer", "ai engineer"]
+game = ["game developer"]
+qa = ["qa engineer", "test automation engineer"]
+devops = ["devops engineer"]
+
+[sources.careers]              # watched pages come from the registry (ats = "careers"; all pinned, so all polled)
+mode = "local"                 # fetch every watched page, include rule before storing; no site params

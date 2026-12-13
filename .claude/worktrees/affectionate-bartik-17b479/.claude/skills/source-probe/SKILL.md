@@ -1,0 +1,145 @@
+---
+name: source-probe
+description: The standard autojob process for testing a new job source and working out its fetch strategy (the access method / happy path) - recon, picking the access route, writing a probe script, measuring, the decision 7 verdict, the report, and packaging the result as a source-* skill. Use whenever the owner names a new job site, board, ATS, API or list to try, or when an existing source breaks and must be re-probed.
+---
+
+# Probing a new job source
+
+A probe answers one question: **how will the pipeline fetch this site's posts in production, and can that be relied on?** It does not collect jobs. Posts found during a probe are only evidence of data quality. Decision 4 says a site stays a *candidate* until it passes a probe.
+
+The finished examples are the `source-*` skills (ats-boards, wellfound, builtin, jobfairr, hn-whoishiring, hiringcafe, tracker-repos) and the matching scripts in `spikes/`. Copy them.
+
+## Ground rules (owner decisions)
+
+- **Terms of service:** the owner waived ToS checks for probes on 2026-11-21. Don't stop to read terms. Still record what robots.txt allows and disallows, because it's a cheap fact and the owner may weigh it later (decision 6).
+- **Bot checks are a hard stop.** On a 403, a 429, a Cloudflare "Just a moment…" page or a CAPTCHA, stop. Never retry harder, rotate headers, use stealth or solve the check. Record where it happened (after how many requests, at what rate). If a browser route is worth trying, the owner completes any challenge in their own Chrome (decision 9).
+- **Polite rates:** one request every 3–4 s for HTML or undocumented routes, about 0.2 s for official JSON APIs. Cap pages. Probes are small, usually 3–80 requests.
+- **Keep context small:** scripts and page JS return counts and trimmed fields, never raw pages. A single HiringCafe page was about 250k tokens.
+- **No PII and no secrets** in scripts or results. `spikes/results/` is git-ignored.
+
+## Step 1: Recon (a handful of requests)
+
+Find out what the site exposes before writing a parser:
+
+1. `robots.txt`: allowed paths, disallowed query params, sitemap links.
+2. Sitemap (`sitemap.xml`, `.xml.gz`, sitemap index): it often lists every company and job URL with `lastmod`, which gives you enumeration and incremental runs for free (JobFairr).
+3. One list page and one detail page, fetched with plain `requests`. Look for:
+   - a documented or public API (HN Algolia, ATS board APIs)
+   - embedded JSON: `<script id="__NEXT_DATA__">` (Next.js, sometimes Apollo state: Wellfound, HiringCafe), schema.org `JobPosting` / `ItemList` JSON-LD (Built In; watch for `application/ld&#x2B;json`)
+   - data attributes on cards (`data-job-id`) in server-rendered HTML
+   - **outbound apply links** to an employer ATS. Run them through `board_of()` in `spikes/distill_repo.py`.
+4. Where do the posts come from? Employer-written (primary), imported from an ATS (Wellfound's `atsSource`), or re-listed from other boards? This decides the decision 7 verdict.
+5. If the page is client-rendered or code gets blocked: open it in the owner's Chrome (load the chrome-browser skill, `tabs_context_mcp`, new tab), run a search, and use `read_network_requests` to find the data endpoint. Record its request and response shape.
+
+## Step 2: Choose the access route
+
+Take the first route on this ladder that works (decision 1: code first, browser last):
+
+| Rank | Route | Example |
+|---|---|---|
+| 1 | Official or public JSON API | HN Algolia, Greenhouse/Lever/Ashby |
+| 2 | Sitemap + server-rendered pages | JobFairr |
+| 3 | Embedded JSON in HTML (`__NEXT_DATA__`, JSON-LD) | Wellfound, Built In |
+| 4 | Plain HTML parsing | JobFairr job pages |
+| 5 | Browser session calling the site's own data route with in-page `fetch()` | HiringCafe |
+| — | Discovery only: mine apply URLs into the registry, never a post feed | tracker repos |
+
+Prefer routes that let the **site narrow results** (search terms, category, location, date, remote flags) before anything is fetched (decision 8). The intents to translate come from the search profiles in `config/profiles/` (every profile that should use this site): map each enabled intent to the site's own vocabulary (slugs, category paths, query fields) and **verify each value**. Sites often fall back silently on an unknown value (Built In returns the parent category; Wellfound 303s to the location page), so record how to detect a bad mapping. Seniority, years asked and fit are **never** fetch filters. They are tags. If the site lists titles before details (slugs, list cards), match titles before fetching details.
+
+## Step 3: Write the probe script
+
+Create `spikes/{name}_probe.py` in the shape of `builtin_probe.py` and `jobfairr_probe.py`:
+
+- A module docstring describing the access method, plus `Usage: python spikes/{name}_probe.py` and the output path.
+- `sys.stdout.reconfigure(encoding="utf-8")`, because the Windows console is GBK.
+- `UA = {"User-Agent": "Mozilla/5.0 (compatible; autojob-probe/0.1)"}`, `DELAY = 3` and a `MAX_PAGES` cap.
+- One `get()` helper that sleeps, then **exits on 403/429** with the message "stopping (never push past bot protection)".
+- A pagination walker that stops when a page has **no new IDs**, not when the pager or the total count says so.
+- Write the measurements to `spikes/results/{name}_probe.json` and print a short summary.
+- Run it with `python spikes/{name}_probe.py`, **not** `python -I`, because `requests` lives in user site-packages.
+
+For a browser route, the "script" is the in-page JS run with `javascript_tool`. It must return summaries only. Save the working snippet in the skill.
+
+## Step 4: Measure (the checklist)
+
+Fill in every row. "Unknown" is an acceptable answer, as long as you say why.
+
+| Area | What to record |
+|---|---|
+| Endpoint | Exact URL patterns, method, required params, auth or cookies (should be none) |
+| Native filters | Which parameters narrow by role, location, remote, date; which values worked |
+| Data shape | Where the posts live (JSON path / selector), key fields mapped to the shared schema: company, title, location/remote scope, comp, requirements/years, date posted, URL, unique ID |
+| Employer link | Is the employer apply URL or ATS board token exposed? (decides registry value and dedupe) |
+| Pagination | Param, start index (0 or 1), page size, how to tell the end. Watch for traps: wraparound to page 1 (Wellfound), a pager that overstates the last page (Built In), approximate totals (HiringCafe) |
+| Rate & blockers | Requests made, delay, any 403/429/challenge and when it appeared, routes gated even in a browser |
+| Volume for target | Posts that pass the active profile's include rule (`autojob.search_map`) |
+| Freshness | Posted dates available? Median age, share under 30 days, oldest post, expiry fields (`validThrough`, `is_expired`) |
+| Overlap | Share of posts that duplicate ATS boards already in the registry; companies new to the registry |
+| Label quality | Location/remote labels accurate? ("Remote" that means US-only, Vancouver WA, Ontario CA) |
+| Apply path | Automatable via employer ATS, or login on the site → human-submit queue |
+| Fragility | Public contract or internal app state (Next.js/Apollo, buildId per deploy)? What schema check the fetcher needs |
+| Refresh cadence | How often it changes and how to poll incrementally (sitemap `lastmod`, date params, monthly thread) |
+
+## Step 5: Verdict
+
+- **Pass / conditional / fail**, with the one-line reason.
+- **Decision 7 (per source):** discovery only (feeds the company → board registry), direct use (posts stored with this site as primary), or both. A common split is: ATS-backed posts route to their board, native posts are used directly.
+- **Code or browser:** a browser route requires the owner's Chrome and can't run as a headless cron job. Say so.
+- Verdicts for decision 7 are proposals. **The owner confirms them before any fetcher is built.**
+
+## Step 6: Report to the owner
+
+Start with the access method. Mention jobs last, and only briefly.
+
+```
+## {Site}: {one-line verdict}
+Access method: {route, endpoint pattern}
+Request pattern: {filters, pagination, stop rule, delay}
+Data: {where posts live, key fields, employer link yes/no}
+Reliability: {requests made, blocks seen, fragility}
+Coverage/freshness: {target-profile counts, age, overlap with registry}
+Decision 7 proposal: {discovery / direct / both + routing}
+What to build: {fetcher outline, schema check, cadence}
+Open questions: {unmeasured items}
+```
+
+## Step 7: Record it
+
+1. `spikes/sources.md`: a "Probe results" section for the site, and update its row in the adopted list or tier table.
+2. `spikes/README.md`: update the "Verdict so far" table.
+3. `docs/handoff.md`: update the probe status and next steps if a handoff is active.
+4. Add a `[sources.{name}]` block to each profile in `config/profiles/` that should use the site, with the site's mode (native / slug / local / prefilter / discovery) and verified vocabulary per intent. Facts about the site (valid values, traps) go in its skill, not the profile. Run `python -m pytest tests` and, if the site exposes titles and locations, measure the cut the way `spikes/search_map_eval.py` does.
+5. **Package the access method as `.claude/skills/source-{name}/SKILL.md`** using the template below. If a re-probe changes what we know, update that skill.
+6. If the owner made a new decision, add it to `docs/decisions.md` (and its one-line summary to CLAUDE.md) (or to memory if it's a working preference).
+
+### Template for `source-{name}/SKILL.md`
+
+```
+---
+name: source-{name}
+description: Fetch {Site} job posts {how: plain HTTP / API / browser session} by {mechanism}. Use when an autojob fetcher or agent needs {Site} jobs{, or the ATS boards they carry}.
+---
+
+# Source: {Site} ({route in a few words})
+
+**Status:** probe {passed/conditional} {date} (`spikes/{name}_probe.py`). {N} requests {delay} apart, {blocks seen}. robots.txt {allows/disallows}.
+
+## Access method
+1. {endpoint + params}
+2. {where the data lives + how to parse it}
+3. **Pagination:** {param, start, stop rule, traps}
+4. Wait {N} s between requests. Fail closed on 403/429.
+
+## Fields
+{key fields and their meaning}
+
+## Use (decision 7{, owner to confirm})
+{discovery / direct / routing rules; apply path}
+
+## Gotchas
+{staleness, location labels, fragility, schema check}
+
+Reference code: `spikes/{name}_probe.py`.
+```
+
+Then hand off: fetchers are built later as bulk-fetch MCP tools that write to SQLite and return summaries (decision 1). Browser-only sites go through the Playwright MCP (decision 9).

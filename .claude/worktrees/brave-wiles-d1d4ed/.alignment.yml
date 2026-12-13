@@ -1,0 +1,82 @@
+# Project Alignment Standard manifest — see the audit-project skill
+# Values marked "inferred" were drafted from the repo (README, CLAUDE.md, docs/spec.md,
+# elastic_match/, config/) for the owner to confirm or correct.
+standard: "1.2"
+name: Elastic Match   # the project; `elastic_match` is its Python package
+profile: cli          # inferred: run as `python -m elastic_match.*` from Claude sessions; no server or deployed UI
+traits: [persistent-data, entity-lifecycle]   # inferred: SQLite data/elastic-match.db; posts move through the stage column
+
+summary: >-
+  Elastic Match (Python package elastic_match) is an automated resume pipeline plus a personal brand engine. It sources job posts,
+  applies to the best fits with truthful materials, A/B tests what gets callbacks, and keeps the
+  owner's public presence consistent with what applications say. The north-star metric is
+  callback rate per application, overall and per experiment arm.
+status: active
+
+commands:
+  install: pip install -r requirements.txt
+  test: python -m pytest
+  status: python -m elastic_match.status
+  prune: python -m elastic_match.prune
+  normalize: python -m elastic_match.normalize
+  dedupe: python -m elastic_match.dedupe
+  site: python -m elastic_match.site
+
+# Where the Briefing state lives (git | folder | local). See standard section H.
+briefing:
+  store: git          # shared org state repo, one folder per project
+  repo: https://github.com/holonarchic/projects.git
+  path: elastic-match
+
+tracker:
+  service: jira
+  adapter: jira
+  project: ELM        # Elastic Match on holonarchic.atlassian.net
+
+diagrams:
+  path: docs/diagrams
+
+# Every external dependency. Required: id, kind, purpose. All other fields are free-form.
+services:
+  - id: jira
+    kind: tracker
+    provider: Atlassian
+    purpose: Specs and implementation history
+    health: { status_page: "https://jira-software.status.atlassian.com" }
+    links: { console: "https://holonarchic.atlassian.net/jira/software/projects/ELM" }
+  - id: github
+    kind: source-control
+    provider: GitHub
+    purpose: Hosts the repo; its API also feeds the tracker-repos source and the profile README
+    links: { console: "https://github.com/holonarchic/elastic-match" }
+    health: { status_page: "https://www.githubstatus.com" }
+  - id: greenhouse
+    kind: third-party-api
+    provider: Greenhouse
+    purpose: Public job board API, fetched as a direct feed
+    health: { url: "https://boards-api.greenhouse.io/v1/boards/greenhouse/jobs" }
+  - id: lever
+    kind: third-party-api
+    provider: Lever
+    purpose: Public postings API, fetched as a direct feed
+    health: { url: "https://api.lever.co/v0/postings/lever?mode=json" }
+  - id: ashby
+    kind: third-party-api
+    provider: Ashby
+    purpose: Public job board API, fetched as a direct feed
+    health: { url: "https://api.ashbyhq.com/posting-api/job-board/ashby" }
+  - id: workday
+    kind: third-party-api
+    provider: Workday
+    purpose: Public CXS JSON API per employer board (decision 24)
+    health: { none: "one host per employer board; no single endpoint to check" }
+  - id: careers-pages
+    kind: third-party-api
+    purpose: Custom employer career pages watched by the careers source (decision 25)
+    health: { none: "many employer sites; checked per page during runs" }
+  - id: typst
+    kind: local-tool
+    purpose: Renders tailored resume PDFs
+    health: { none: "local binary" }
+
+exempt: []

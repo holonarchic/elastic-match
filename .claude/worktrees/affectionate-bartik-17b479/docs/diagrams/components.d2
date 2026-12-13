@@ -1,0 +1,126 @@
+# alignment: {"id":"components","status":"current","drawn_at":"76e30d1eabe8d7b5ed0d345846c1db8d75cdf02e","covers":["autojob/**",".claude/**","config/**"],"depicts":[]}
+...@_style
+direction: down
+
+title: "Components — Elastic Match\nEvery part of the pipeline and how a job posting moves through it.\nDashed arrows: the posting's journey (its stage is saved at each step).\nBox colour: progress from Jira, key at the bottom.\nRed arrows: not hooked up yet · drawn at 76e30d1 · 2026-12-12" {class: title}
+
+
+# Progress mapping: each box -> the Jira issues that build it. The briefing fills each
+# mapped box with its progress colour from the Jira snapshot (style guide "Progress colours").
+# track: sourcing.registry = ELM-13
+# track: sourcing.fetch = ELM-12 ELM-15 ELM-17 ELM-22 ELM-23 ELM-24 ELM-25
+# track: sourcing.extract = ELM-18
+# track: sourcing.normalize = ELM-14
+# track: sourcing.dedupe = ELM-14
+# track: matching.tag = ELM-27 ELM-29
+# track: matching.rank = ELM-27 ELM-28 ELM-30
+# track: applying.apply = ELM-33 ELM-35 ELM-36 ELM-37
+# track: applying.resume = ELM-32 ELM-34 ELM-9
+# track: experiments.hyp = ELM-38
+# track: brand.core = ELM-7 ELM-8 ELM-3
+# track: brand.presence = ELM-44 ELM-45 ELM-47 ELM-48
+# track: brand.drift = ELM-46 ELM-49
+# track: telemetry.runs = ELM-11
+# track: telemetry.prune = ELM-14
+# track: analysis.status = ELM-14
+
+owner: "Owner (the job seeker)\nPicks which jobs to apply to,\nsubmits applications, approves the profile" {class: actor}
+
+config: "Settings the owner edits" {
+  class: boundary
+  profiles: "Search profiles\nWhat jobs to look for and where:\njob titles, keywords, locations,\nwords that rule a job out" {class: system}
+  settings: "General settings\nHow long to keep old data,\nwhich job sources exist,\nwhich career pages to watch" {class: system}
+}
+
+sourcing: "1. Finding jobs" {
+  class: boundary
+  registry: "Company board list\nKnown companies and the job board\neach one uses; grows from\ncommunity lists on GitHub" {class: system}
+  fetch: "Download postings\nPulls open jobs from each job-board\nservice, one helper worker per source" {class: system}
+  extract: "Read messy postings (missing)\nMeant to have an AI worker fill in\nfields code couldn't parse;\nthe command it needs isn't built yet" {class: [system; attention]}
+  normalize: "Clean up\nPuts every posting in one format:\nlocation, remote or not, pay, dates" {class: system}
+  dedupe: "Remove duplicates\nMerges the same job posted\non several boards into one" {class: system}
+}
+
+matching: "2. Judging fit" {
+  class: boundary
+  tag: "Label\nMarks seniority, kind of role and\nyears of experience asked for" {class: system}
+  rank: "Filter and score\nDrops jobs that break hard rules,\nscores the rest, then an AI worker\nrates fit against the career profile" {class: system}
+}
+
+applying: "3. Applying" {
+  class: boundary
+  apply: "Application tracker\nRecords each application before it goes out,\nthen submission, replies and silence" {class: system}
+  resume: "Resume builder\nAn AI worker picks real facts from the profile;\ncode checks every claim and makes the PDF" {class: system}
+}
+
+experiments: "4. Experiments" {
+  class: boundary
+  hyp: "A/B tests (partly built)\nIdeas to test, such as tailored vs. plain resume;\neach application gets a test group.\nAutomatic group assignment isn't built yet" {class: [system; attention]}
+}
+
+brand: "Career profile and public presence" {
+  class: boundary
+  core: "Career profile\nThe single approved source of truth\nabout the owner's experience;\nnothing goes in without approval" {class: system}
+  presence: "Public profile drafts\nGenerates the GitHub profile page, LinkedIn\ntext and portfolio site for the owner to review" {class: system}
+  drift: "Consistency check\nFinds where public profiles disagree\nwith the career profile" {class: system}
+}
+
+telemetry: "Run history and cleanup" {
+  class: boundary
+  runs: "Run records\nWhat each run fetched and how far\nposts got; error details in log files" {class: store}
+  prune: "Cleanup\nDeletes expired postings and old working data;\nkeeps anything that was applied to" {class: system}
+}
+
+analysis: "Reports" {
+  class: boundary
+  status: "Status reports\nToday's run summary, unfinished work to resume,\nhow many jobs come and go, and which\napplications get replies" {class: system}
+}
+
+ended: "Finished postings\nRejected by cleanup, merged as a duplicate,\nor expired and deleted" {class: system}
+
+# the posting's journey (posts.stage)
+sourcing.registry -> sourcing.fetch: "which boards to check" {class: sync}
+sourcing.fetch -> sourcing.normalize: "new posting saved" {class: async}
+sourcing.fetch -> sourcing.extract: "code couldn't read it" {class: [async; attention]}
+sourcing.extract -> sourcing.normalize: "fields filled in" {class: [async; attention]}
+sourcing.normalize -> sourcing.dedupe: "cleaned up" {class: async}
+sourcing.normalize -> ended: "unusable, dropped\n(can be retried)" {class: async}
+sourcing.dedupe -> ended: "same job seen elsewhere" {class: async}
+sourcing.dedupe -> matching.tag: "unique posting" {class: async}
+matching.tag -> matching.rank: "labelled" {class: async}
+matching.rank -> applying.apply: "scored; shown on\nthe shortlist" {class: async}
+applying.apply -> applying.resume: "asks for a resume\nfor each chosen job" {class: sync}
+telemetry.prune -> ended: "deletes expired postings\n(never ones applied to)" {class: async}
+
+# inputs
+owner -> applying.apply: "picks jobs, submits them,\nreports replies" {class: sync}
+owner -> brand.core: "confirms facts" {class: sync}
+config.profiles -> sourcing.registry: "locations decide\nwhich boards to check" {class: sync}
+config.profiles -> sourcing.fetch: "search terms" {class: sync}
+config.profiles -> matching: "labels and rule-out rules" {class: sync}
+config.settings -> telemetry.prune: "how long to keep data" {class: sync}
+brand.core -> matching.rank: "short summary of the owner\nfor the AI fit rating" {class: sync}
+brand.core -> applying.resume: "facts the resume may use" {class: sync}
+brand.core -> brand.presence: "fields safe to publish" {class: sync}
+brand.core -> brand.drift: "what is true" {class: sync}
+brand.drift -> applying.apply: "should block applying while\nprofiles disagree (not hooked up)" {class: [sync; attention]}
+experiments.hyp -> applying.apply: "test group for\neach application" {class: sync}
+
+# history and reports
+sourcing -> telemetry.runs: "logs each fetch" {class: async}
+matching -> telemetry.runs: "logs each step" {class: async}
+telemetry.runs -> analysis.status: "run history" {class: sync}
+applying.apply -> analysis.status: "applications and replies" {class: sync}
+analysis.status -> experiments.hyp: "which test group\nis doing better" {class: sync}
+
+legend: "Colour key: progress from Jira, filled in when the briefing is built" {
+  class: legend
+  near: bottom-center
+  grid-rows: 1
+  grid-gap: 10
+  done: "Done\nevery linked issue closed" {class: progress-done}
+  doing: "In progress\nsome work done or under way" {class: progress-doing}
+  todo: "Not started\nno linked issue begun" {class: progress-todo}
+  blocked: "Blocked or missing\nopen blocker or missing piece" {class: progress-blocked}
+  none: "Not tracked\nno Jira issue linked" {class: progress-none}
+}

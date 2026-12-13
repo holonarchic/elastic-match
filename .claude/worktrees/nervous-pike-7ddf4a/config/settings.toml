@@ -1,0 +1,23 @@
+# Project-wide settings. Domain-specific search config lives in config/profiles/*.toml.
+default_profile = "tech-vancouver"
+
+# Automatic pruning (decision 18), run at the start of every coordinator run by elastic_match.prune.
+[retention]
+post_expiry_days = 30   # deleted once their source has been fetched OK this long after they were last seen
+raw_page_days = 14      # unparsed detail text kept for posting-extractor; deleted sooner once extracted
+log_days = 30           # tracebacks in data/logs
+
+# Cross-source dedupe (decision 17): which source's copy of a job is kept as canonical.
+# Sources not listed rank after these, oldest first. Domain-agnostic: list primary sources, not job types.
+[dedupe]
+source_priority = ["greenhouse", "lever", "ashby", "workday"]
+
+# Application tracking (elastic_match.apply, decision 23).
+[apply]
+silence_days = 30       # submitted with no reply this long -> a "silence" outcome; owner to confirm 21 or 30 (spec Q7)
+
+# Browser sources: linkedin, indeed, glassdoor (elastic_match/sources/_browser.py).
+[browser]
+delegate_user_browser_authority = true  # careerindex's launch settings: AutomationControlled off, navigator.webdriver false, desktop Chrome UA (owner's call, decision 6)
+challenge_wait_s = 300  # how long a run waits for the owner to clear a security check or sign-in wall in the window
+nav_retries = 2         # extra tries, with backoff, for a navigation that times out

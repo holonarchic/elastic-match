@@ -1,0 +1,46 @@
+{#- GitHub profile README. Every value comes from brand.yaml (autojob.presence); only headings and joining words are template text. -#}
+# {{ name }}
+{% if headline %}
+
+{{ headline }}
+{% endif %}
+
+## About
+
+{% for r in current %}
+- {{ r.title }} at {{ r.employer }}{% if r.span %} ({{ r.span }}){% endif %}
+
+{% endfor %}
+{% for r in previous %}
+- Previously {{ r.title }} at {{ r.employer }}{% if r.span %} ({{ r.span }}){% endif %}
+
+{% endfor %}
+{% for e in education %}
+- {{ e.degree }}{% if e.field %}, {{ e.field }}{% endif %}, {{ e.institution }}{% if e.span %} ({{ e.span }}){% endif %}
+
+{% endfor %}
+{% if projects %}
+
+## Selected projects
+
+{% for p in projects %}
+- **{% if p.url %}[{{ p.name }}]({{ p.url }}){% else %}{{ p.name }}{% endif %}**{% if p.bullets %}: {{ p.bullets | join(". ") }}{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if skills %}
+
+## Skills
+
+{% for cat, names in skills %}
+- **{{ cat }}:** {{ names | join(", ") }}
+{% endfor %}
+{% endif %}
+{% if links %}
+
+## Links
+
+{% for label, url in links %}
+- {{ label }}: {{ url }}
+{% endfor %}
+{% endif %}
