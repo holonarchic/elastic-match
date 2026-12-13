@@ -10,7 +10,8 @@ Canada) with no `l` param; a place ending in a Canadian province or territory ("
 Anything else goes to www.indeed.com. (www.indeed.com searching "Vancouver, BC" returned US jobs only.)
 
 Cards are read from the page in one pass (title, company, location, a posting age if the card shows
-one, and pay text into extra.comp_text). For each kept card, 3 s apart: the card is clicked and the side
+one, and pay text into extra.comp_text); hidden decoy cards are skipped (see VISIBILITY_JS). Since
+2026-12 the cards show no posting age, so posted_at stays empty: the search's fromage window bounds it. For each kept card, 3 s apart: the card is clicked and the side
 panel's description is read once the panel's text has changed to that job's; if
 the panel stays empty, the job's own page ({host}/viewjob?jk=) is opened in a second tab, 3 s later, and
 read there. After PANEL_GIVE_UP empty panels in a run with none read, the click is skipped.
@@ -352,6 +353,7 @@ class _Details:
         self.sp, self._dp = sp, None
         self.via = {"panel": 0, "job_page": 0, "none": 0}
         self.panel_misses = 0
+        self.hidden = 0   # decoy cards skipped
 
     def dp(self):
         if self._dp is None:
@@ -364,7 +366,8 @@ class _Details:
 
     def note(self) -> str:
         v = self.via
-        return f"descriptions: {v['panel']} from the side panel, {v['job_page']} from the job page, {v['none']} missing"
+        return (f"descriptions: {v['panel']} from the side panel, {v['job_page']} from the job page, {v['none']} missing; "
+                f"{self.hidden} hidden cards skipped")
 
 
 def _description(rp, d: _Details, host: str, jk: str) -> str | None:
@@ -380,6 +383,56 @@ def _description(rp, d: _Details, host: str, jk: str) -> str | None:
     raw = _job_page(d.dp(), job_page_url(host, jk))
     d.via["job_page" if raw else "none"] += 1
     return raw
+
+
+# --- hidden (decoy) cards ---------------------------------------------------------------------------
+# Indeed's results carry cards a person never sees, with made-up job keys (full probe 2026-12-13: six
+# such keys, each a shuffle of all 16 hex digits). Their click times out, their viewjob page 404s, and
+# opening one drew a Cloudflare 403. Each card's visibility is read from the live page; a hidden card is
+# not counted, stored, clicked or opened.
+VISIBILITY_JS = """() => {
+  const list = document.querySelector('#mosaic-provider-jobcards, [data-testid="jobsearch-ResultsList"], .resultsList');
+  const out = {};
+  for (const a of document.querySelectorAll('a[data-jk]')) {
+    const jk = a.getAttribute('data-jk');
+    const card = a.closest('li') || a;
+    let why = '';
+    for (let e = a; e && !why; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none') why = 'display:none';
+      else if (s.visibility === 'hidden' || s.visibility === 'collapse') why = 'visibility:hidden';
+      else if (parseFloat(s.opacity) === 0) why = 'opacity:0';
+      else if (e.getAttribute('aria-hidden') === 'true') why = 'aria-hidden';
+    }
+    if (!why && a.checkVisibility && !a.checkVisibility({opacityProperty: true, visibilityProperty: true}))
+      why = 'checkVisibility';
+    if (!why) {
+      const r = card.getBoundingClientRect(), l = a.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || l.width < 2 || l.height < 2) why = 'zero-size';
+      else if (r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0) why = 'off-page';
+      else if (list && !list.contains(a)) why = 'outside-results-list';
+    }
+    if (!(jk in out) || out[jk]) out[jk] = why;   // one visible link makes the job visible
+  }
+  return out;
+}"""
+
+
+def _card_visibility(page) -> dict | None:
+    """{jk: "" if visible, else why it is hidden} from the live page; None if it can't be read."""
+    try:
+        v = page.evaluate(VISIBILITY_JS)
+    except Exception:  # noqa: BLE001 - fakes, or a page mid-navigation
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def visible_cards(cards: list[dict], vis: dict | None) -> tuple[list[dict], list[dict]]:
+    """(visible, hidden). A card missing from the live page counts as hidden; no reading keeps all."""
+    if vis is None:
+        return cards, []
+    shown = [c for c in cards if vis.get(c["jk"]) == ""]
+    return shown, [c for c in cards if vis.get(c["jk"]) != ""]
 
 
 # --- results pages -----------------------------------------------------------------------------
@@ -439,10 +492,14 @@ def _search(sp, term: str, f: br.Filters, profile, t: br.Tally, run_id, signed_i
                 t.notes.append(f"no results for '{term}' (page {n})")
                 break
             cards = extract_cards(html)
+            shown, hidden = visible_cards(cards, _card_visibility(rp))
+            d.hidden += len(hidden)
+            full = False
             try:
-                for card in cards:
+                for card in shown:
                     if f.max_results and reported >= f.max_results:
-                        return
+                        full = True
+                        break
                     t.fetched += 1
                     m = profile.include(card["title"], br.location_string(card["location"], f))
                     if not m.keep:
@@ -470,9 +527,9 @@ def _search(sp, term: str, f: br.Filters, profile, t: br.Tally, run_id, signed_i
             finally:
                 if rp is not sp:
                     _close(rp)
-            if limited is not None:
+            if limited is not None:   # also when max_results was reached on this page
                 raise Blocked(f"{limited} on a job page; the rest of that results page was saved without descriptions")
-            if not cards:
+            if full or not cards:
                 break
     finally:
         if details is None:

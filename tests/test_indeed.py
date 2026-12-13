@@ -175,6 +175,12 @@ class Page:
             return El(self, jk=sel.split('"')[1]) if br.soup(self.content()).select_one(sel) else None
         return None
 
+    def evaluate(self, js):
+        """VISIBILITY_JS: every card link on the page is visible unless listed in `hidden` (jk -> why)."""
+        assert js == indeed.VISIBILITY_JS
+        hidden = getattr(self, "hidden", {})
+        return {a["data-jk"]: hidden.get(a["data-jk"], "") for a in br.soup(self.content()).select("a[data-jk]")}
+
     def on_click(self, jk):
         self.panel_text = self.panel.get(jk, self.panel_text)
         if self.vjk:
@@ -354,3 +360,33 @@ def test_card_pay_goes_to_comp_text(conn):
     search(conn, sp)
     import json
     assert json.loads(posts(conn)["a1"]["extra"])["comp_text"] == "$90,000–$120,000 a year"
+
+
+# --- hidden decoy cards (full probe 2026-12-13) -------------------------------------------------------
+
+def test_hidden_decoy_card_is_skipped_no_click_no_request(conn):
+    decoy = "abcdef0123456789"
+    sp = Page({"start=0": results(card("a1"), card(decoy, company="Capgemini"), card("a2"))},
+              panel={"a1": "First", "a2": "Second"})
+    sp.hidden = {decoy: "display:none"}
+    d = indeed._Details(sp)
+    t = br.Tally(conn, "indeed")
+    indeed._search(sp, "software developer", F(location="Vancouver, BC"), P, t, "r", False, d)
+    assert decoy not in posts(conn) and set(posts(conn)) == {"a1", "a2"}
+    assert sp.clicks == ["a1", "a2"] and sp.job_pages() == [] and t.fetched == 2
+    assert d.hidden == 1 and "1 hidden cards skipped" in d.note()
+
+
+def test_visible_cards():
+    cards = [{"jk": "a"}, {"jk": "b"}, {"jk": "c"}]
+    assert indeed.visible_cards(cards, {"a": "", "b": "zero-size"}) == ([{"jk": "a"}], [{"jk": "b"}, {"jk": "c"}])
+    assert indeed.visible_cards(cards, None) == (cards, [])            # no reading: keep all
+
+
+def test_a_job_page_block_on_the_last_kept_card_still_stops_the_run(conn):
+    """The full probe's 403 was swallowed: max_results ended the page before the block was raised."""
+    sp = Page({"start=0": results(card("a1"), card("a2"), card("a3"))}, statuses={"viewjob": 403})
+    t = br.Tally(conn, "indeed")
+    with pytest.raises(Blocked, match="403"):
+        indeed._search(sp, "software developer", F(location="Vancouver, BC", max_results=1), P, t, "r", False)
+    assert set(posts(conn)) == {"a1"}

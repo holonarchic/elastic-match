@@ -11,7 +11,8 @@ Default (small): one phrase, max_results 10, logged out (1 page), two passes: (a
 one run. Writes spikes/results/indeed_full_probe.json.
 
 Diagnostics: card locations, dates and pay as parsed, and for the first 3 cards their data-testids and
-text (to fix the date selector); every side-panel read (its step:
+text (to fix the date selector); hidden (decoy) cards skipped, with why and the patterned-key
+cross-check (each of the 16 hex digits once), plus any patterned key that was visible; every side-panel read (its step:
 ok / no_link / click_failed / navigated / stale / empty); on an empty panel, the counts of the panel
 selectors, the frames holding #jobDescriptionText, the URL, open tabs, and a screenshot
 (spikes/results/screens/indeed/); every job-page fallback (chars read or error); and a navigation summary.
@@ -56,7 +57,7 @@ recon = {"robots": lib.robots("https://ca.indeed.com", ["/jobs", "/viewjob", "/c
 nav: list = []
 lib.patch_browser(NAME, nav)
 diag = {"card_locations": [], "cards_with_date": 0, "cards_with_pay": 0, "cards": 0, "card_markup": [], "panel": [],
-        "job_page": [], "browser": None}
+        "job_page": [], "hidden": [], "patterned_visible": [], "visibility_unread": 0, "browser": None}
 CARD_SAMPLES = 3   # cards per pass whose data-testids and text are logged (to fix the date selector)
 
 _extract = indeed.extract_cards
@@ -147,7 +148,27 @@ def job_page(dp, url):
         diag["job_page"].append(entry)
 
 
+def patterned(jk: str) -> bool:
+    """Cross-check only (not the filter): the decoy keys seen so far use each of the 16 hex digits once."""
+    return len(jk) == 16 and len(set(jk.lower())) == 16
+
+
+_visible_cards = indeed.visible_cards
+
+
+def visible_cards(cards, vis):
+    shown, hidden = _visible_cards(cards, vis)
+    if vis is None:
+        diag["visibility_unread"] += 1
+    for c in hidden:
+        diag["hidden"].append({"jk": c["jk"], "why": (vis or {}).get(c["jk"], "not in live page"),
+                               "patterned": patterned(c["jk"]), "company": c["company"][:40]})
+    diag["patterned_visible"] += [c["jk"] for c in shown if patterned(c["jk"])]
+    return shown, hidden
+
+
 indeed.extract_cards, indeed._read_panel, indeed._job_page = extract_cards, read_panel, job_page
+indeed.visible_cards = visible_cards
 
 
 def nav_summary(navs: list) -> dict:
@@ -172,7 +193,7 @@ def run(label, prof) -> dict:
     for v in diag.values():
         if isinstance(v, list):
             v.clear()
-    diag["cards"] = diag["cards_with_date"] = diag["cards_with_pay"] = 0
+    diag["cards"] = diag["cards_with_date"] = diag["cards_with_pay"] = diag["visibility_unread"] = 0
     n0 = len(nav)
     plan = indeed.br.searches(prof, NAME, None)
     conn = lib.scratch_db(f"{NAME}_{label}")
@@ -185,10 +206,15 @@ def run(label, prof) -> dict:
                              "errors": sum("error" in e for e in diag["job_page"])}
     res["cards_with_date"] = f"{diag['cards_with_date']}/{diag['cards']}"
     res["cards_with_pay"] = f"{diag['cards_with_pay']}/{diag['cards']}"
+    res["hidden_cards_skipped"] = len(diag["hidden"])
+    res["hidden_not_patterned"] = sum(not h["patterned"] for h in diag["hidden"])
+    res["patterned_but_visible"] = len(diag["patterned_visible"])
+    res["visibility_unread_pages"] = diag["visibility_unread"]
     print(label, res, flush=True)
     return {"searches": len(plan), "search_urls": [indeed.build_search_url(t, f, 0) for t, f in plan][:4],
             "fetch": res, "browser": diag["browser"], "card_locations": list(diag["card_locations"])[:60],
-            "card_markup": list(diag["card_markup"]),
+            "card_markup": list(diag["card_markup"]), "hidden_cards": list(diag["hidden"]),
+            "patterned_visible": list(diag["patterned_visible"]),
             "panel_reads": list(diag["panel"]), "job_page_reads": list(diag["job_page"]),
             "measured": lib.measure(conn)}
 
