@@ -5,8 +5,9 @@ Browser route (2026-12-13): plain HTTP gets BunnyCDN's "Bunny Shield" JS challen
 "Establishing a secure connection ...") on every path, while a visible Chromium loads the site at once. So
 a run opens a visible Chromium (runtime in _browser.py, Chromium's own user agent), reads the homepage's
 newest /month-yyyy link (/freelancer/... months are skipped), opens that month page ~3 s later, and reads
-every `ul.jobs > li` in one page-JS pass that returns trimmed fields only. A Bunny Shield page goes to the
-owner wait (it usually clears itself); still there afterwards, or a 403/429 without it, is Blocked.
+every `ul.jobs > li` in one page-JS pass that returns trimmed fields only. The Bunny Shield page (known by
+its title; the real pages carry the shield script too) goes to the owner wait (it usually clears itself);
+still there afterwards is Blocked, and so is a 403/429 page without the site's content.
 
 The first text line of a post body is "Company | Role | Location | ..."; "SEEKING" posts are skipped. (The
 li's own first innerText line is the HN username, so the body is read, not the li.) Posts older than the
@@ -238,17 +239,35 @@ def _store(posts: list[dict], profile, cutoff, cap, t: br.Tally, run_id) -> None
 
 # --- browser path ------------------------------------------------------------------------------
 
-def is_challenge(title: str, html: str) -> bool:
-    return "establishing a secure connection" in (title or "").lower() or "bunny-shield" in (html or "")
+def is_challenge(title: str) -> bool:
+    """The Bunny Shield challenge page itself, by its title. Not by "bunny-shield" in the HTML: the real,
+    loaded pages carry the shield script too (probe run 2, 2026-12-13, was a false positive on that)."""
+    return "establishing a secure connection" in (title or "").lower()
 
 
 def _challenged(page) -> bool:
-    return is_challenge(page.title(), page.content())
+    return is_challenge(page.title())
 
 
-def _open(page, url: str, what: str) -> None:
-    """Navigate; a Bunny Shield page goes to the owner wait (it usually clears itself), then Blocked if it
-    stays. A 403/429 without the shield page is Blocked as before."""
+def _home_content(page) -> bool:
+    return newest_month(page.evaluate(LINKS_JS)) is not None
+
+
+def _month_content(page) -> bool:
+    return page.query_selector("ul.jobs > li") is not None
+
+
+def _has_content(page, check) -> bool:
+    try:
+        return bool(check(page))
+    except Exception:  # noqa: BLE001 - mid-navigation
+        return False
+
+
+def _open(page, url: str, what: str, content) -> None:
+    """Navigate. The Bunny Shield page (by title) goes to the owner wait (it usually clears itself), then
+    Blocked if it stays. A 403/429 is Blocked only when the page lacks the site's content (`content(page)`
+    is false); a 403/429 page that carries it is read."""
     status_block = None
     try:
         br.goto(page, url)
@@ -260,7 +279,7 @@ def _open(page, url: str, what: str) -> None:
         page.wait_for_timeout(1000)
         if _challenged(page):
             raise Blocked(f"Bunny Shield check on the {what} still there after the owner's turn")
-    elif status_block is not None:
+    elif status_block is not None and not _has_content(page, content):
         raise status_block
 
 
@@ -273,13 +292,13 @@ def _fetch_browser(profile, cutoff, cap, t: br.Tally, run_id, conn) -> str:
     with br.Session(SOURCE, user_agent=UA) as s:
         page = s.context.new_page()
         try:
-            _open(page, BASE_URL, "homepage")
+            _open(page, BASE_URL, "homepage", _home_content)
             slug = newest_month(page.evaluate(LINKS_JS))
             if not slug:
                 raise SchemaChanged("no /month-yyyy link on the hnhiring.com homepage")
             page_url = f"{BASE_URL}/{slug}"
             time.sleep(DELAY)
-            _open(page, page_url, "month page")
+            _open(page, page_url, "month page", _month_content)
             try:
                 page.wait_for_selector("ul.jobs > li", timeout=15_000)
             except PWTimeout:

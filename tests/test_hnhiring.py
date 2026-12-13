@@ -187,6 +187,9 @@ class FakePage:
     def evaluate(self, js):
         return self._r()[3]
 
+    def query_selector(self, sel):
+        return object() if self._r()[3] else None
+
     def wait_for_selector(self, sel, **kw):
         pass
 
@@ -257,4 +260,38 @@ def test_browser_no_month_link_is_schema_changed(conn, browser):
     from elastic_match.sources import SchemaChanged
     browser["page"] = FakePage({"hnhiring.com": (200, "HNHIRING", "", ["/about"])})
     with pytest.raises(SchemaChanged):
+        hnhiring.fetch(P, None, conn=conn, run_id="r")
+
+
+# The real, loaded pages carry the shield script too (probe run 2 stopped on that false positive).
+REAL_HOME = ('<html><head><title>All Jobs From Hacker News \'Who is Hiring?\' Posts | HNHIRING</title>'
+             '<script src="/.bunny-shield/assets/shield-challenge.js"></script></head>'
+             '<body><a href="/december-2026">December 2026</a></body></html>')
+
+
+def test_is_challenge_by_title_only():
+    assert hnhiring.is_challenge("Establishing a secure connection ...")
+    assert not hnhiring.is_challenge("All Jobs From Hacker News 'Who is Hiring?' Posts | HNHIRING")
+
+
+def test_real_page_with_shield_script_is_not_a_check(conn, browser, monkeypatch):
+    from elastic_match.sources import _browser as br
+    waits = []
+    monkeypatch.setattr(br, "wait_for_owner", lambda *a: waits.append(a) or False)
+    browser["page"] = page = FakePage({"hnhiring.com": (200, "HNHIRING", REAL_HOME, HOME_LINKS),
+                                       "/december-2026": (200, "Dec", REAL_HOME, ITEMS)})
+    assert hnhiring.fetch(P, None, conn=conn, run_id="r")["kept"] == 3
+    assert waits == [] and len(page.visited) == 2
+
+
+def test_403_page_with_real_content_is_read(conn, browser):
+    browser["page"] = FakePage({"hnhiring.com": (403, "HNHIRING", REAL_HOME, HOME_LINKS),
+                                "/december-2026": (403, "Dec", "", ITEMS)})
+    assert hnhiring.fetch(P, None, conn=conn, run_id="r")["kept"] == 3
+
+
+def test_403_month_page_without_jobs_is_blocked(conn, browser):
+    browser["page"] = FakePage({"hnhiring.com": (200, "HNHIRING", REAL_HOME, HOME_LINKS),
+                                "/december-2026": (403, "Dec", "", [])})
+    with pytest.raises(Blocked, match="403"):
         hnhiring.fetch(P, None, conn=conn, run_id="r")
