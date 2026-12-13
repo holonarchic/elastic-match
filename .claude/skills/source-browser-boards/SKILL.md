@@ -6,13 +6,13 @@ disable-model-invocation: true
 
 # Source: LinkedIn / Indeed / Glassdoor (browser)
 
-**Status:** ported from careerindex 2026-12-13 (decision 23). **LinkedIn: probe passed 2026-12-13** (`spikes/linkedin_probe.py --full`; condition: the first daily run must also finish clean). **Indeed, Glassdoor: unprobed** (decision 4). Run a [[source-probe]] before setting `status = "passed"` in `config/sources.toml`. Code: `elastic_match/sources/linkedin.py`, `indeed.py`, `glassdoor.py`; shared runtime `_browser.py`; shared parsers `_careerindex.py`.
+**Status:** ported from careerindex 2026-12-13 (decision 23). **LinkedIn: probe passed 2026-12-13** (`spikes/linkedin_probe.py --full`; condition: the first daily run must also finish clean). **Indeed: probe passed 2026-12-13** (`spikes/indeed_probe.py --full`). **Glassdoor: unprobed** (decision 4; probe in progress). Run a [[source-probe]] before setting `status = "passed"` in `config/sources.toml`. Code: `elastic_match/sources/linkedin.py`, `indeed.py`, `glassdoor.py`; shared runtime `_browser.py`; shared parsers `_careerindex.py`.
 
 ## Setup (once)
 `python -m pip install -r requirements.txt`, then `python -m playwright install chromium`.
 
 ## Running
-The [[fetch-manager]] starts one at a time from the main session: `python -m elastic_match.fetch {source} --profile {p} --run-id {id}`. A Chromium window opens. On a security check or sign-in wall the run prints a line to stderr and waits up to `[browser] challenge_wait_s` for the owner to clear it in the window; if it is still there, the source ends `blocked`, and posts already parsed stay saved.
+The [[fetch-manager]] starts one at a time from the main session: `python -m elastic_match.fetch {source} --profile {p} --run-id {id}`. A Chromium window opens. On a bot check (Cloudflare "Just a moment...") the run waits up to `[browser] challenge_wait_s` for it to clear on its own, then retries once in a fresh tab after `RETRY_WAIT` (10 s), then ends `blocked`, keeping posts already parsed. The owner doesn't clear checks (decision 29). A sign-in wall still waits for the owner to sign in.
 
 Sign-in (Indeed, Glassdoor): `python -m elastic_match.sources._browser login {source}` opens the login page in the source's persistent profile (`data/browser/{source}/`, gitignored). After the owner signs in and closes the window, runs read up to 10 pages per search instead of 1 (Indeed) or 3 (Glassdoor). `logout {source}` deletes the profile.
 
@@ -23,7 +23,14 @@ From the profile's `[sources.{source}]`: `params_from = "queries"` (the intent p
 
 ## Per site
 - **LinkedIn:** logged-out `linkedin.com/jobs/search/` (`keywords`, `location`, `f_WT`, `f_TPR`, `f_E`, `start`). 25 cards a page, 3 pages max, stops on a short page or after 5 unparseable cards. Detail page per kept card, 3 s apart: description, applicant count (`extra.applicant_count`); a job seen earlier in the run is not fetched again. **429 handling (probe 2026-12-13):** LinkedIn often serves the full page with HTTP 429 and a "Sign in to view more jobs" modal, so the content is read whatever the status. A page with no content (it redirects to the homepage) gets one retry in a fresh tab after `RETRY_WAIT` (10 s; owner's call); if that is walled too, the run stops `blocked` and keeps the cards already read. Full shape (32 searches × 10): about 35 min, about 40 429s, none fatal. No employer apply link: match companies to the registry by name.
-- **Indeed:** a country location uses that country's host (Canada → `ca.indeed.com`). Cards are read in one pass, then each kept card is clicked for the inline description, 3 s apart. URL: `www.indeed.com/viewjob?jk=`.
+- **Indeed** (probe 2026-12-13, logged out, `--full`): 32 searches × max 10 kept, 32 navigations in 7.5 min, 101 posts, 101/101 descriptions from the side panel, no blocks.
+  - **Host routing:** a bare country uses that country's host with no `l` (Canada → `ca.indeed.com`). A place ending in a Canadian province or territory ("Vancouver, BC", "Toronto, Ontario") goes to `ca.indeed.com`, a US state to `www`, with the place as `l`. Anything else goes to `www`. (The US host searching "Vancouver, BC" returned only US jobs.)
+  - **Results:** signed out, one page (about 15 cards) per search. Cards are read in one pass: title, company, location, pay text (`extra.comp_text`). No posting age on the cards since the 2026-12 layout, so `posted_at` stays empty and the search's `fromage` bounds it.
+  - **Decoy cards:** results carry hidden cards with made-up job keys (e.g. `abcdef0123456789`). Their click times out, their job page 404s, and opening one drew a Cloudflare 403. Visibility is read from the live page (`VISIBILITY_JS`); hidden cards are never counted, stored, clicked or opened (32 skipped in the full run).
+  - **Description:** per kept card, 3 s apart, the card is clicked and the side panel's description is read once the panel's text has changed (Indeed preselects a job). An empty or stale panel falls back to `{host}/viewjob?jk=` in a second tab; after 3 empty panels with none read, the run goes straight to the job page.
+  - **Layout** (React Native Web, 2026-12): the description is `.simple-job-description-html`, with `#jobDescriptionText` (old layout) tried second. Never select on the generated `css-*`/`r-*` classes; stable anchors are `data-testid` values (`vj-job-description-heading`, `viewjob-main-content`).
+  - **Blocks:** content behind a 403/429 is read; a walled page gets one fresh-tab retry after 10 s, then `blocked`; a bot check as above.
+  - **Stored URL:** `www.indeed.com/viewjob?jk=`. No employer apply link: match companies to the registry by name.
 - **Glassdoor:** about 30 cards a page; it follows "next". The first page is retried without the location if it comes back empty. The job page gives the description, pay and rating (`extra.company_rating`); closed jobs are skipped. Glassdoor's own "Est." pay goes to `extra.comp_estimate`, never the pay columns.
 
-Selectors live in each module's `SELECTORS`. When a site changes its DOM, update them there, plus the HTML in `tests/test_careerindex_sources.py`.
+Selectors live in each module's `SELECTORS`. When a site changes its DOM, update them there, plus the HTML in `tests/test_careerindex_sources.py` and the source's own `tests/test_{source}.py`.

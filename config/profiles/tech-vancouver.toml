@@ -258,8 +258,8 @@ locations = "unmapped"         # default = visitor geo-IP country (Canada); map 
 filters = "unmapped"
 
 [sources.hn_whoishiring]
-enabled = false                # no fetcher yet (ELM-17)
-mode = "prefilter"
+enabled = true                 # fetcher built 2026-12-13 (ELM-17); replaces hnhiring
+mode = "local"                 # newest thread's top-level comments; include rule on each (the API narrows by date only)
 
 [sources.jobfairr]
 enabled = false                # no fetcher yet (ELM-17)
@@ -320,7 +320,7 @@ searches = [
 ]
 
 [sources.hnhiring]
-enabled = true
+enabled = false                # retired 2026-12-13: hn_whoishiring reads the same posts without a browser
 mode = "local"                 # one month page; include rule on each post
 
 [sources.ycombinator]

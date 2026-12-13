@@ -97,10 +97,13 @@ Findings:
 | Workday boards (`*.myworkdayjobs.com` JSON endpoint) | **Next to probe.** Needed for the large employers |
 | Aggregator APIs (for example, Adzuna Canada) | **To probe.** Wider net for discovering companies; quality unknown |
 | LinkedIn | **Pass, browser session (logged out), one condition: the first daily run must also finish clean** (2026-12-13). 32 searches → 206 posts, all with descriptions; 429s with content are read, really walled pages get one fresh-tab retry. Discovery + direct; no employer apply link |
-| Indeed | Ported fetcher, unprobed. First run found that a city location goes to `www.indeed.com` (US), so "Vancouver, BC" drops every card |
+| Indeed | **Pass, browser session (logged out)** (2026-12-13). Full shape: 32 searches → 101 posts, 101/101 descriptions from the side panel, 32 navigations, no blocks. Canadian places route to `ca.indeed.com`; hidden decoy cards are skipped. Discovery + direct; no employer apply link |
+| Glassdoor | In progress (2026-12-13). URL search ignores the location, so the fetcher drives the search UI (type the place, pick the suggestion, "Show more jobs"). Job pages hit a 429 after 9 |
 | HiringCafe | **Pass, browser session only** (Cloudflare blocks plain code). Use directly + registry feed |
 | Wellfound | **Pass, plain code.** Native posts used directly; ATS-imported posts routed to their board |
-| HN "Who is hiring?" (Algolia API) | **Pass, plain code.** Use directly; Canada-remote and small shops |
+| HN "Who is hiring?" (Algolia API) | **Pass, plain code.** Use directly; Canada-remote and small shops Fetcher `hn_whoishiring` built 2026-12-13: 3 API calls, the same 10 kept posts as hnhiring.com |
+| hnhiring.com | **Retired** (2026-12-13). Plain HTTP gets a Bunny Shield 403; a browser works and passed, but `hn_whoishiring` reads the same posts without one |
+| YC job stories (HN Algolia) | **Pass, plain code** (2026-12-13). ~4 stories a week, 0 Vancouver/Canada-remote fits. Both: ATS links go to the board registry, the rest are used directly |
 | Built In Vancouver | **Pass, plain code.** Use directly; no employer apply link, so match by company name |
 | JobFairr | **Pass, plain code.** Registry feed (~500 Canadian companies with exact boards); direct use for custom-ATS companies |
 

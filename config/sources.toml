@@ -40,9 +40,9 @@ status = "passed"
 role = "feed"
 skill = "source-builtin"
 
-[hn_whoishiring]
+[hn_whoishiring]               # HN "Who is hiring?" top-level comments via the HN Algolia API; fetcher built 2026-12-13 (ELM-17)
 access = "code"
-status = "passed"
+status = "passed"              # probe 2026-11-21 (route), 2026-12-13 (fetcher, spikes/hn_whoishiring_probe.py)
 role = "feed"
 skill = "source-hn-whoishiring"
 
@@ -89,7 +89,7 @@ skill = "source-browser-boards"
 
 [indeed]                       # visible Chromium; more pages after `python -m elastic_match.sources._browser login indeed`
 access = "browser"
-status = "unprobed"
+status = "passed"              # probe 2026-12-13 (spikes/indeed_probe.py --full): 101/101 descriptions, no blocks
 role = "feed"
 skill = "source-browser-boards"
 
@@ -99,14 +99,14 @@ status = "unprobed"
 role = "feed"
 skill = "source-browser-boards"
 
-[hnhiring]                     # hnhiring.com month pages (HN "Who is hiring?"); lags the thread, see source-hn-whoishiring
-access = "code"
-status = "unprobed"
+[hnhiring]                     # hnhiring.com month pages in a visible Chromium (plain HTTP gets a Bunny Shield 403)
+access = "browser"
+status = "retired"             # probe passed 2026-12-13, retired by the owner: hn_whoishiring keeps the same posts without a browser
 role = "feed"
 skill = "source-hnhiring"
 
 [ycombinator]                  # YC company job stories through the HN Algolia API
 access = "code"
-status = "unprobed"
+status = "passed"              # probe 2026-12-13; decision 7 both (ATS links -> board registry, rest direct), owner-confirmed
 role = "feed"
 skill = "source-yc-jobs"

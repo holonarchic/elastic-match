@@ -103,6 +103,17 @@ How the LinkedIn browser probe went from blocked on every run to 206/206 posts. 
 - **A running process keeps the code it started with.** Edits apply to the next run only; say so when the owner is watching the window.
 - **Windows console:** one-off prints of page titles need `PYTHONIOENCODING=utf-8` (GBK crashes on characters like ™ or —).
 
+## Lessons from the four-source probes (Indeed, Glassdoor, HN, YC, 2026-12-13)
+
+- **A 0 result is a selector question first.** Indeed's descriptions came back empty because the site had moved to a new layout (`#jobDescriptionText` gone), not because of a wall. Screenshot the page, then list the innermost elements holding most of the text, with their `id`/`data-testid`, in one recon. Select on `data-testid`/ids, never on generated `css-*`/`r-*` classes.
+- **Check that the site honoured the search.** Glassdoor redirected `locKeyword=Vancouver, BC` and `p=2` to its all-of-Canada page with a 200. Log the final URL and title of every results page and the card locations; when every card drops on location, the search is wrong, not the filter. If URL parameters are ignored, drive the site's own search box and buttons.
+- **Decoy content exists.** Indeed hides cards with made-up job keys; opening one drew a Cloudflare 403. Read card visibility on the live page and never touch a hidden card. Obviously patterned IDs are a cross-check, not the filter.
+- **Detect a challenge by the challenge page, not by its script.** hnhiring's real pages carry the Bunny Shield script too; matching it in the HTML stopped a clean run. Match the title.
+- **Plain HTTP blocked doesn't mean the site is closed.** hnhiring returned 403 to code and loaded at once in a plain Chromium. Try a browser before failing a source, and compare it with any free API for the same data (the HN Algolia API kept the same posts with no browser).
+- **Fixed page sizes on offset APIs.** Algolia pages are offsets of `hitsPerPage`; shrinking it on a later page skips or repeats hits. Keep it fixed and stop on a page with no new IDs.
+- **Prefer reads that cost no page load.** Indeed's side panel gives every description from the results page (32 navigations for 101 posts); one job page per post hit Glassdoor's rate limit after 9 pages. Budget sessions per site per day: about 7 Glassdoor sessions in a day drew a Cloudflare check on search and a 429 on job pages.
+- **Bot checks** wait to clear on their own, then get one fresh-tab retry, then the run stops `blocked` (decision 29).
+
 ## Step 5: Verdict
 
 - **Pass / conditional / fail**, with the one-line reason.

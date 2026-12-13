@@ -10,7 +10,7 @@ These five sites are the candidates to build on. Everything below this section i
 |---|---|---|---|---|
 | 1 | **HiringCafe** (hiring.cafe) | General tech job discovery | Web app, no documented API | **Probed:** excellent data. Plain code is blocked by Cloudflare, but a **browser session works**: the `_next/data/{buildId}/classic.json` route, 0-based `page`, no 403s (see below) |
 | 2 | **Wellfound** | Startups | Public role/location pages, no login | **Probed:** passes for discovery; native posts can be used directly (see below). Applying needs a login |
-| 3 | **HNHiring** (hnhiring.com) | Software engineering | Web, built on HN's monthly "Who is hiring?" threads | **Probed:** use the official HN Algolia API instead of hnhiring.com (which lags). 242 posts in November 2026. Use directly (see below) |
+| 3 | **HNHiring** (hnhiring.com) | Software engineering | Web, built on HN's monthly "Who is hiring?" threads | **Probed:** use the official HN Algolia API instead of hnhiring.com (which lags). 242 posts in November 2026. Use directly (see below). **Fetcher built 2026-12-13** (`hn_whoishiring`, §8); hnhiring.com retired |
 | 4 | **Built In** | Technology companies | Server-rendered HTML + JSON-LD | **Probed:** plain code, no blocks, 535 dev jobs for Vancouver + remote. No employer apply link (login to apply). Use directly (see below) |
 | 5 | **JobFairr** (jobfairr.com) | Canadian tech companies | Sitemap + server-rendered HTML | **Probed:** 504 companies and 7,548 jobs in the sitemap; company pages link to employer ATS URLs. Registry feed, plus direct use for custom-ATS companies (see below) |
 
@@ -130,6 +130,32 @@ Script: [linkedin_probe.py](linkedin_probe.py) (`--full` for the profile's real 
 - **Data:** company, title, location, posted date (183/206 have one; ages 1–7 days with `f_TPR=r604800`), description, applicant count. **No employer apply link**: `apply_url` is the LinkedIn page, so match companies to the registry by name. 139 companies, **112 new to the registry**. Scope: 96 Vancouver, 110 Canada remote; 32 cards dropped by the role rule, 0 by location.
 - **Fix found by the probe:** a job that appeared in several searches got its page fetched again each time (319 job pages for 206 posts). `Tally` now remembers descriptions saved in the same run, which should save about 110 requests per run.
 - **Verdict: pass, with one condition:** the first real daily run (another day, the same shape) must also finish without a fatal block. **Decision 7 proposal: discovery plus direct.** Posts are stored as fetched; companies feed the registry by name; applying goes through the employer's ATS when the registry knows it, otherwise the human-submit queue.
+
+### 7. Indeed (2026-12-13): pass in a visible browser, logged out
+
+Script: [indeed_probe.py](indeed_probe.py) (`--full` for the profile's real search shape). It runs the ported fetcher (`elastic_match/sources/indeed.py`) against a scratch DB. robots.txt allows `/jobs`, `/viewjob` and `/cmp/`.
+- **Host routing (bug fixed):** a non-country location used to go to `www.indeed.com`, so "Vancouver, BC" searched the US site and every card failed the location rule. A place ending in a Canadian province or territory now goes to `ca.indeed.com`, a US state to `www`, a bare country to that country's host.
+- **Layout change:** Indeed moved to React Native Web. `#jobDescriptionText` is gone; the description is `.simple-job-description-html`, in the side panel and on `viewjob`. Stable anchors are `data-testid` values; the `css-*`/`r-*` classes are generated. Cards no longer show a posting age, so `posted_at` stays empty and the search's `fromage=7` bounds it.
+- **Decoy cards:** results pages carry hidden cards (`display:none`) with made-up job keys (`abcdef0123456789`, `789abcdef0123456`, …). Their click times out, their `viewjob` page 404s, and opening one drew a Cloudflare 403. The fetcher reads each card's visibility on the live page and never counts, stores, clicks or opens a hidden card.
+- **The runs:** small run 1 got 0/19 descriptions (old selector); small run 2, 18/20. Full run 1 (32 searches): 106 posts, 98 with descriptions, 48 navigations, one Cloudflare 403 from a decoy. **Full run 2: ok. 32 navigations in 7.5 min (one per search, no job pages), 0 blocks, 32 hidden cards skipped, 101 posts, 101/101 descriptions** from the side panel (median 5,865 chars). Pay on 367/444 cards. Scope: 41 Vancouver, 47 Canada remote, 13 remote unscoped. 67 companies, 51 new to the registry.
+- **Data:** company, title, location, pay text (`extra.comp_text`), description. No employer apply link (stored URL `www.indeed.com/viewjob?jk=`), so match companies to the registry by name.
+- **Blocks:** content behind a 403/429 is read; a walled page gets one fresh-tab retry after 10 s; a bot check waits to clear on its own, then one fresh-tab retry, then `blocked` (decision 29).
+- **Verdict: pass. Decision 7: discovery plus direct**, as for LinkedIn.
+
+### 8. HN "Who is hiring?" fetcher (2026-12-13): `hn_whoishiring` passes; hnhiring.com retired
+
+Scripts: [hn_whoishiring_probe.py](hn_whoishiring_probe.py), [hnhiring_probe.py](hnhiring_probe.py).
+- **hnhiring.com:** plain HTTP now gets BunnyCDN's "Bunny Shield" JS check (HTTP 403, "Establishing a secure connection ...") on every path, robots.txt included. A visible Chromium loads it at once: December 2026 was current (no lag), 223 posts on one month page. The browser fetcher passed (2 navigations, 214 parsed, 8 job-seeker posts skipped, 10 kept). Lesson: the loaded pages carry the shield script too, so detect the check by its **title**, never by `bunny-shield` in the HTML.
+- **`hn_whoishiring` (Algolia API, ELM-17):** newest `whoishiring` story, then `search_by_date?tags=comment,story_{id}` at a fixed `hitsPerPage=200`, stop on a page with no new objectID; top-level comments only; the previous thread too when `since` predates the newest one. Parsing is hnhiring's `_post` (header split, seeker skip, resolved domain). **3 API calls, 3 s, no browser.** December 2026: 366 comments, 223 top-level, 215 parsed, 8 seekers skipped, 92 pass the role rule, **10 kept (7 Canada remote, 3 wide remote), the same 10 as the hnhiring.com run**. Real HN item IDs and links; 192 posts with a location (hnhiring: 173).
+- **Verdict: `hn_whoishiring` pass, used directly** (it runs unattended in a background source-fetcher). **hnhiring retired by the owner** (same posts, needs a browser); its code stays as a fallback.
+
+### 9. YC job stories (2026-12-13): pass, low volume
+
+Script: [ycombinator_probe.py](ycombinator_probe.py). The official HN Algolia API, `search_by_date?tags=job&hitsPerPage=30&page=N&numericFilters=created_at_i>{cutoff}`, then one plain-HTML GET of the job page for each post that passes the role rule. 9 requests, all 200. robots.txt on ycombinator.com allows `/companies/*/jobs/*`.
+- **Paging bug fixed:** the old loop shrank `hitsPerPage` near the cap, which shifts Algolia's offsets. Every page is now 30, and the walk stops on a page with no new objectID.
+- **Headlines:** HN titles are headlines ("Product and Agent Infra Engineers"), so the role rule reads them with plurals singularized and "MTS" spelled out; the stored title is unchanged.
+- **Volume:** 16 stories in 30 days (3.8 a week), median age 18 days, mostly US/UK on-site. 0 Vancouver or Canada-remote fits; every page that could be read was dropped correctly. 4 drops were blind (JavaScript pages or no URL) and are counted as `blind_location`.
+- **Verdict: pass** (owner-confirmed as a validation test; 0 fits is acceptable). **Decision 7: both, owner-confirmed.** A role-passing post on an ATS the pipeline fetches (Ashby, Greenhouse, Lever, Workday) goes to the `boards` registry instead of being read blind, and the post isn't stored (the board's own source fetches it). The probe routed 2 Ashby boards (`ashby:zeit-ai`, already known; `ashby:weave-os`, new). ycombinator.com and company-site posts are used directly.
 
 ## What makes a lead "effective"
 
