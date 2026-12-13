@@ -505,7 +505,7 @@ def test_glassdoor_clean_job_url():
 
 @pytest.mark.parametrize("text,want", [("Just now", TODAY), ("Today", TODAY), ("Just posted", TODAY),
                                        ("30+ days ago", None), ("", None), ("3 days ago", days_ago(3)),
-                                       ("2 weeks ago", days_ago(14)), ("24h", None)])
+                                       ("2 weeks ago", days_ago(14)), ("24h", TODAY)])
 def test_glassdoor_parse_posted_at(text, want):
     assert glassdoor.parse_posted_at(text) == want
 

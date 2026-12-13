@@ -98,7 +98,7 @@ Findings:
 | Aggregator APIs (for example, Adzuna Canada) | **To probe.** Wider net for discovering companies; quality unknown |
 | LinkedIn | **Pass, browser session (logged out), one condition: the first daily run must also finish clean** (2026-12-13). 32 searches → 206 posts, all with descriptions; 429s with content are read, really walled pages get one fresh-tab retry. Discovery + direct; no employer apply link |
 | Indeed | **Pass, browser session (logged out)** (2026-12-13). Full shape: 32 searches → 101 posts, 101/101 descriptions from the side panel, 32 navigations, no blocks. Canadian places route to `ca.indeed.com`; hidden decoy cards are skipped. Discovery + direct; no employer apply link |
-| Glassdoor | In progress (2026-12-13). URL search ignores the location, so the fetcher drives the search UI (type the place, pick the suggestion, "Show more jobs"). Job pages hit a 429 after 9 |
+| Glassdoor | **Incomplete, still unprobed** (2026-12-13). URL search ignores the location, so the fetcher drives the search UI; that works (Vancouver verified, date filter, 9/10 descriptions). Job pages hit a 429 after 9; descriptions now come from the side panel (untested live). Last run: an interactive Cloudflare "Verify you are human" check on the first page |
 | HiringCafe | **Pass, browser session only** (Cloudflare blocks plain code). Use directly + registry feed |
 | Wellfound | **Pass, plain code.** Native posts used directly; ATS-imported posts routed to their board |
 | HN "Who is hiring?" (Algolia API) | **Pass, plain code.** Use directly; Canada-remote and small shops Fetcher `hn_whoishiring` built 2026-12-13: 3 API calls, the same 10 kept posts as hnhiring.com |

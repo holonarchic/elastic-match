@@ -157,6 +157,19 @@ Script: [ycombinator_probe.py](ycombinator_probe.py). The official HN Algolia AP
 - **Volume:** 16 stories in 30 days (3.8 a week), median age 18 days, mostly US/UK on-site. 0 Vancouver or Canada-remote fits; every page that could be read was dropped correctly. 4 drops were blind (JavaScript pages or no URL) and are counted as `blind_location`.
 - **Verdict: pass** (owner-confirmed as a validation test; 0 fits is acceptable). **Decision 7: both, owner-confirmed.** A role-passing post on an ATS the pipeline fetches (Ashby, Greenhouse, Lever, Workday) goes to the `boards` registry instead of being read blind, and the post isn't stored (the board's own source fetches it). The probe routed 2 Ashby boards (`ashby:zeit-ai`, already known; `ashby:weave-os`, new). ycombinator.com and company-site posts are used directly.
 
+### 10. Glassdoor (2026-12-13): incomplete, still unprobed
+
+Script: [glassdoor_probe.py](glassdoor_probe.py) (`--full` for the real search shape). robots.txt allows `/Job/`, `/job-listing/` and `/Jobs/`.
+- **URL search doesn't work.** `jobs.htm?sc.keyword=&locKeyword=Vancouver, BC&fromAge=7` redirects (200) to `www.glassdoor.ca/Job/canada-…-SRCH_IL.0,6_KO7,25.htm`, all of Canada, dropping the location and the date; `p=2` redirects to the same page. So the fetcher drives the UI:
+  - type the place into `#searchBar-location` (the `[data-test="location-search-input"]` box is hidden), pick the suggestion by keyboard ("Vancouver, BC (Canada)"), and check the page names the place (`…vancouver-…-SRCH_IL.0,9_IC2278756…`, "651 software developer jobs in Vancouver, BC");
+  - the "Date posted" chip (`?fromAge=7`) and, for remote searches, "Remote only"; cards count as remote only when that filter is verified;
+  - page with `[data-test="load-more"]` "Show more jobs"; stop on no new job IDs. Overlays (a "Recent searches" dropdown, a "Never Miss an Opportunity" job-alert modal) cover buttons: Escape, close, click once more;
+  - the "Zzzzzzzz… didn't load properly" error state gets one "Try again", then one fresh tab, then `blocked`.
+- **Card ages** read as "5d", "24h", "30d+" (the last stays empty). Card links point to `fr.glassdoor.ca`; job pages are opened on the results host instead.
+- **The runs:** small run 1 (URL route): 30 cards, all Canada-wide, 0 kept. Recon: typing the place once drew a Cloudflare "Just a moment…" (4th session in 10 min). Small run 2: location verified, 10 posts with descriptions after a Cloudflare check on a job page that cleared by itself. Small run 3: search clean, date verified, 9/10 descriptions, then **HTTP 429** on the 10th job page ("Help Us Protect Glassdoor … unusually high number of requests"), after about 7 Glassdoor sessions that day. Small run 4 (side-panel descriptions, after 10 hours): an **interactive Cloudflare "Humans only — Verify you are human"** check on the first navigation; it didn't clear by itself, the fresh-tab retry met it too, and the run stopped `blocked` with 0 posts (decision 29). The check page showed a different IP address from the morning's 429 page, so the session was probably on another network or a VPN.
+- **Descriptions now come from the side panel** (click the card, wait until the panel shows that job, "Show more" `[data-test="show-more-cta"]`), with the job page as a fallback, so a run needs no job-page loads. The panel selectors are guesses until a run pins them (`panel_dumps` in the probe output).
+- **Verdict: not yet.** The search route works; the description route and the full shape are unproven, and the interactive check is the open question. Status stays `unprobed`, so the pipeline doesn't run it.
+
 ## What makes a lead "effective"
 
 A site scores well when most of these hold:
