@@ -1,14 +1,23 @@
 """hnhiring.com month pages of HN "Who is hiring?" posts (skill: source-hnhiring).
 Ported from careerindex core/jobs/adapters/hnhiring/index.ts (decision 23).
 
-The homepage names the current month ("/may-2026"); that one page holds every post (hidden ones too).
-The first text line of a post is "Company | Role | Location | ..."; "SEEKING" posts are skipped. Posts
-are newest first, so the walk stops at the cutoff (`since`, or the profile's `recency`). Each post gets a
-synthetic URL, the month page plus a company-role fragment, which is also its ID. The first link in the
-body that isn't on ycombinator.com gives extra.resolved_domain.
+Browser route (2026-12-13): plain HTTP gets BunnyCDN's "Bunny Shield" JS challenge (HTTP 403, title
+"Establishing a secure connection ...") on every path, while a visible Chromium loads the site at once. So
+a run opens a visible Chromium (runtime in _browser.py, Chromium's own user agent), reads the homepage's
+newest /month-yyyy link (/freelancer/... months are skipped), opens that month page ~3 s later, and reads
+every `ul.jobs > li` in one page-JS pass that returns trimmed fields only. A Bunny Shield page goes to the
+owner wait (it usually clears itself); still there afterwards, or a 403/429 without it, is Blocked.
 
-Different place from hn_whoishiring (the HN Algolia API; decision 22): hnhiring.com can lag the thread
-by months, which the hn_whoishiring probe saw in 2026-11.
+The first text line of a post body is "Company | Role | Location | ..."; "SEEKING" posts are skipped. (The
+li's own first innerText line is the HN username, so the body is read, not the li.) Posts older than the
+cutoff (`since`, or the profile's `recency`) are skipped. Each post gets a synthetic URL, the month page
+plus a company-role fragment, which is also its ID. The first body link that isn't on ycombinator.com or
+hnhiring.com gives extra.resolved_domain.
+
+The plain-HTTP path (`session_factory`) is kept for offline tests and in case the shield is lifted; the
+pipeline (elastic_match.fetch) calls fetch without it, so production runs use the browser.
+
+Different place from hn_whoishiring (the HN Algolia API; decision 22).
 """
 from __future__ import annotations
 
@@ -17,7 +26,6 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-import requests
 from bs4 import NavigableString
 from bs4.element import Comment
 
@@ -26,12 +34,76 @@ from elastic_match.sources import _browser as br
 from elastic_match.sources import _careerindex as ci
 
 SOURCE = "hnhiring"
-ACCESS = "code"
+ACCESS = "browser"
 BASE_URL = "https://hnhiring.com"
 MAX_RESULTS = 100        # careerindex's default cap; the profile's max_results overrides it
-DELAY = 0.5
+DELAY = 3.0
 TIMEOUT = 30
-UA = {"User-Agent": "elastic-match/0.1"}
+HTTP_UA = {"User-Agent": "elastic-match/0.1"}   # plain-HTTP path only
+UA = None   # browser: no override; Chromium sends its own UA, consistent with its client hints
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december"]
+NOT_POSTING_HOSTS = ("ycombinator.com", "hnhiring.com")
+
+# hrefs of every link on the page, as written (relative or absolute)
+LINKS_JS = "() => Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href'))"
+
+# One pass over the month page: trimmed fields per li, never raw HTML. Tolerant until a run pins the markup:
+# the careerindex selectors first (.user a, .type-info, .body), then looser fallbacks.
+ITEMS_JS = r"""
+() => {
+ // innerText of a hidden li (li.job.hidden, display:none) loses its line breaks; rebuild them from the DOM
+ const txt = el => {
+  if (el.getClientRects().length) return el.innerText;
+  let out = '';
+  const walk = n => {
+   if (n.nodeType === 3) { out += n.textContent; return; }
+   if (n.nodeType !== 1) return;
+   const block = /^(P|DIV|BR|LI|UL|OL|PRE|H[1-6])$/.test(n.tagName);
+   if (block) out += '\n';
+   n.childNodes.forEach(walk);
+   if (block) out += '\n';
+  };
+  walk(el);
+  return out;
+ };
+ return Array.from(document.querySelectorAll('ul.jobs > li')).map(li => {
+  const q = s => li.querySelector(s);
+  const userEl = q('.user a') || q('a[href*="user?id="]');
+  const user = userEl ? userEl.textContent.trim() : '';
+  const whenEl = q('.type-info') || q('time') || q('.age');
+  const when = whenEl ? whenEl.textContent.trim() : '';
+  const body = q('.body');
+  let first = '';
+  if (body) {
+    for (const n of body.childNodes) {
+      if (n.nodeType === 3 && n.textContent.trim()) { first = n.textContent.trim(); break; }
+      if (n.nodeType === 1) break;
+    }
+  }
+  const scope = body || li;
+  const lines = txt(scope).split('\n').map(x => x.trim()).filter(x => x && x !== user && x !== when);
+  if (!first && lines.length && lines[0].includes('|')) first = lines[0];
+  if (!first && !body) first = lines.find(x => x.includes('|')) || '';
+  return {cls: li.className, has_body: !!body, has_user: !!user, when: when.slice(0, 60),
+          first: first.slice(0, 500), text: lines.join('\n').slice(0, 20000),
+          hidden: !li.getClientRects().length,
+          links: Array.from(scope.querySelectorAll('a[href]')).map(a => a.href).slice(0, 30)};
+ });
+}
+"""
+
+# For the probe: the child structure of the first 3 li (tag, class, 120 chars of text), two levels deep.
+STRUCTURE_JS = r"""
+() => {
+  const desc = (el, depth) => Array.from(el.children).slice(0, 12).map(c => ({
+    tag: c.tagName.toLowerCase(), cls: c.className && c.className.baseVal === undefined ? c.className : '',
+    text: (c.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+    ...(depth > 1 && c.children.length ? {children: desc(c, depth - 1)} : {})}));
+  return Array.from(document.querySelectorAll('ul.jobs > li')).slice(0, 3)
+    .map(li => ({cls: li.className, children: desc(li, 2)}));
+}
+"""
 
 
 def recency_cutoff_date(recency: str, now: datetime | None = None) -> str:
@@ -65,77 +137,91 @@ def slugify(s: str) -> str:
     return re.sub(r"^-|-$", "", re.sub(r"[^a-z0-9]+", "-", s.lower()))
 
 
+def _domain(hrefs) -> str | None:
+    for href in hrefs:
+        host = urlsplit(href or "").hostname
+        if host and not any(h in host for h in NOT_POSTING_HOSTS):
+            return re.sub(r"^www\.", "", host)
+    return None
+
+
+def _post(first: str, raw_text: str, hrefs, when: str, page_url: str, now: datetime | None) -> dict | None:
+    """One post from its body's first line, text, links and relative age; None for SEEKING or headerless."""
+    first = (first or "").strip()
+    if first.split("|")[0].strip().upper() == "SEEKING":
+        return None
+    fl = parse_first_line(first)
+    company, title = fl["company"], fl["title"]
+    if not company:
+        return None
+    frag = slugify(f"{company}-{title}")
+    combined = f"{title} {raw_text}"
+    return {"url": f"{page_url}#{frag}" if frag else page_url, "company": company, "title": title or company,
+            "location": fl["location"], "location_text": " | ".join(fl.get("rest", [])),
+            "resolved_domain": _domain(hrefs), "posted_at": parse_relative_time(when, now), "raw_text": raw_text,
+            "hints": ci.hints(title, raw_text, yoe_text=combined, tech_text=combined)}
+
+
 def parse_postings(html: str, page_url: str, now: datetime | None = None) -> list[dict]:
-    """Every post on a month page (ul.jobs li.job also matches li.job.hidden)."""
-    s = br.soup(html)
+    """Every post on a month page fetched by plain HTTP (ul.jobs li.job also matches li.job.hidden)."""
     out = []
-    for li in s.select("ul.jobs li.job"):
+    for li in br.soup(html).select("ul.jobs li.job"):
         user = li.select_one("div.user.green > a")
         rel = li.select_one("span.type-info")
         body = li.select_one("div.body")
         if user is None or not user.get_text().strip() or rel is None or not rel.get_text().strip() or body is None:
             continue
         first = next((str(c) for c in body.contents if isinstance(c, NavigableString) and not isinstance(c, Comment)), "")
-        first = first.strip()
-        raw_text = body.get_text().strip()
-        if first.split("|")[0].strip().upper() == "SEEKING":
-            continue
-        fl = parse_first_line(first)
-        company, title = fl["company"], fl["title"]
-        if not company:
-            continue
-        frag = slugify(f"{company}-{title}")
-        url = f"{page_url}#{frag}" if frag else page_url
-        domain = None
-        for a in body.select("a[href]"):
-            host = urlsplit(a["href"]).hostname
-            if host and "ycombinator.com" not in host:
-                domain = re.sub(r"^www\.", "", host)
-                break
-        combined = f"{title} {raw_text}"
-        out.append({"url": url, "company": company, "title": title or company, "location": fl["location"],
-                    "location_text": " | ".join(fl.get("rest", [])), "resolved_domain": domain,
-                    "posted_at": parse_relative_time(rel.get_text(), now), "raw_text": raw_text,
-                    "hints": ci.hints(title, raw_text, yoe_text=combined, tech_text=combined)})
+        p = _post(first, body.get_text().strip(), [a["href"] for a in body.select("a[href]")], rel.get_text(),
+                  page_url, now)
+        if p:
+            out.append(p)
+    return out
+
+
+def posts_from_items(items: list[dict], page_url: str, now: datetime | None = None) -> list[dict]:
+    """Every post from ITEMS_JS's trimmed li fields (browser path)."""
+    out = []
+    for it in items or []:
+        p = _post(it.get("first", ""), (it.get("text") or "").strip(), it.get("links") or [], it.get("when", ""),
+                  page_url, now)
+        if p:
+            out.append(p)
     return out
 
 
 def _get(http, url: str) -> str:
-    r = http.get(url, headers=UA, timeout=TIMEOUT)
+    r = http.get(url, headers=HTTP_UA, timeout=TIMEOUT)
     if r.status_code in (403, 429):
         raise Blocked(f"{r.status_code} from {url.split('/')[2]}")
     r.raise_for_status()
     return r.text
 
 
+def newest_month(hrefs) -> str | None:
+    """The newest "/month-yyyy" link ("december-2026"); /freelancer/... and other paths don't count."""
+    best = None
+    for h in hrefs or []:
+        h = re.sub(r"^https?://(www\.)?hnhiring\.com", "", (h or "").strip()).rstrip("/")
+        m = re.fullmatch(r"/([a-z]+)-(\d{4})", h)
+        if m and m.group(1) in MONTHS:
+            key = (int(m.group(2)), MONTHS.index(m.group(1)))
+            if best is None or key > best[0]:
+                best = (key, f"{m.group(1)}-{m.group(2)}")
+    return best[1] if best else None
+
+
 def month_slug(home_html: str) -> str | None:
-    for a in br.soup(home_html).select("a[href]"):
-        m = re.match(r"^/([a-z]+-\d{4})$", a["href"])
-        if m:
-            return m.group(1)
-    return None
+    return newest_month(a["href"] for a in br.soup(home_html).select("a[href]"))
 
 
-def fetch(profile, since, *, conn, run_id, session_factory=requests.Session) -> dict:
-    s = profile.sources().get(SOURCE, {})
-    cap = s.get("max_results", MAX_RESULTS)
-    cutoff = recency_cutoff_date(s["recency"]) if s.get("recency") else (since[:10] if since else None)
-    t = br.Tally(conn, SOURCE)
-    http = session_factory()
-    slug = month_slug(_get(http, BASE_URL))
-    if not slug:
-        raise SchemaChanged("no month link on the hnhiring.com homepage")
-    page_url = f"{BASE_URL}/{slug}"
-    time.sleep(DELAY)
-    html = _get(http, page_url)
-    if br.soup(html).select_one("ul.jobs") is None:
-        raise SchemaChanged(f"no ul.jobs list on {page_url}")
-    for p in parse_postings(html, page_url):
+def _store(posts: list[dict], profile, cutoff, cap, t: br.Tally, run_id) -> None:
+    for p in posts:
         if t.kept >= cap:
             t.notes.append(f"stopped at max_results {cap}")
             break
-        if cutoff and p["posted_at"] < cutoff:   # newest first
-            break
+        if cutoff and p["posted_at"] < cutoff:   # skipped, not a stop: the page order isn't pinned yet
+            continue
         t.fetched += 1
         m = profile.include(p["title"], p["location_text"])
         if not m.keep:
@@ -148,4 +234,84 @@ def fetch(profile, since, *, conn, run_id, session_factory=requests.Session) -> 
                           "location_raw": p["location_text"] or None, "posted_at": p["posted_at"],
                           "description_text": p["raw_text"], "scope": m.scope, "intents": list(m.intents),
                           "extra": extra}, run_id=run_id, profile=profile)
-    return t.result(f"month {slug}")
+
+
+# --- browser path ------------------------------------------------------------------------------
+
+def is_challenge(title: str, html: str) -> bool:
+    return "establishing a secure connection" in (title or "").lower() or "bunny-shield" in (html or "")
+
+
+def _challenged(page) -> bool:
+    return is_challenge(page.title(), page.content())
+
+
+def _open(page, url: str, what: str) -> None:
+    """Navigate; a Bunny Shield page goes to the owner wait (it usually clears itself), then Blocked if it
+    stays. A 403/429 without the shield page is Blocked as before."""
+    status_block = None
+    try:
+        br.goto(page, url)
+    except Blocked as e:
+        status_block = e
+    if _challenged(page):
+        if not br.wait_for_owner(page, _challenged, SOURCE, f"Bunny Shield check on the {what}"):
+            raise Blocked(f"Bunny Shield check on the {what} not cleared")
+        page.wait_for_timeout(1000)
+        if _challenged(page):
+            raise Blocked(f"Bunny Shield check on the {what} still there after the owner's turn")
+    elif status_block is not None:
+        raise status_block
+
+
+def _read_items(page) -> list[dict]:
+    return page.evaluate(ITEMS_JS)
+
+
+def _fetch_browser(profile, cutoff, cap, t: br.Tally, run_id, conn) -> str:
+    from playwright.sync_api import TimeoutError as PWTimeout
+    with br.Session(SOURCE, user_agent=UA) as s:
+        page = s.context.new_page()
+        try:
+            _open(page, BASE_URL, "homepage")
+            slug = newest_month(page.evaluate(LINKS_JS))
+            if not slug:
+                raise SchemaChanged("no /month-yyyy link on the hnhiring.com homepage")
+            page_url = f"{BASE_URL}/{slug}"
+            time.sleep(DELAY)
+            _open(page, page_url, "month page")
+            try:
+                page.wait_for_selector("ul.jobs > li", timeout=15_000)
+            except PWTimeout:
+                raise SchemaChanged(f"no ul.jobs list on {page_url}") from None
+            items = _read_items(page)
+            _store(posts_from_items(items, page_url), profile, cutoff, cap, t, run_id)
+        except Blocked as e:
+            conn.commit()
+            raise Blocked(f"{e}; {t.kept} posts kept and saved before stopping") from e
+    return f"month {slug}, {len(items)} items"
+
+
+# --- plain-HTTP path (tests; or if the shield is lifted) ----------------------------------------
+
+def _fetch_http(http, profile, cutoff, cap, t: br.Tally, run_id) -> str:
+    slug = month_slug(_get(http, BASE_URL))
+    if not slug:
+        raise SchemaChanged("no month link on the hnhiring.com homepage")
+    page_url = f"{BASE_URL}/{slug}"
+    time.sleep(DELAY)
+    html = _get(http, page_url)
+    if br.soup(html).select_one("ul.jobs") is None:
+        raise SchemaChanged(f"no ul.jobs list on {page_url}")
+    _store(parse_postings(html, page_url), profile, cutoff, cap, t, run_id)
+    return f"month {slug}"
+
+
+def fetch(profile, since, *, conn, run_id, session_factory=None) -> dict:
+    s = profile.sources().get(SOURCE, {})
+    cap = s.get("max_results", MAX_RESULTS)
+    cutoff = recency_cutoff_date(s["recency"]) if s.get("recency") else (since[:10] if since else None)
+    t = br.Tally(conn, SOURCE)
+    if session_factory is not None:
+        return t.result(_fetch_http(session_factory(), profile, cutoff, cap, t, run_id))
+    return t.result(_fetch_browser(profile, cutoff, cap, t, run_id, conn))
