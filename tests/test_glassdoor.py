@@ -60,8 +60,13 @@ def listing(cards, h1="Software Engineer jobs"):
 
 
 class Keyboard:
+    def __init__(self, tab=None):
+        self.tab = tab
+
     def press(self, key):
-        pass
+        if key == "Escape" and self.tab is not None:
+            self.tab.escapes += 1
+            self.tab.covered.clear()
 
 
 class Loc:
@@ -87,8 +92,10 @@ class Loc:
         self.tab.typed += text
 
     def press(self, key):
-        if key == "Enter":
-            self.tab.click(S["search_button"], 0)
+        self.tab.key(key)
+
+    def wait_for(self, state=None, timeout=None):
+        pass
 
     def is_visible(self):
         return self.tab.visible(self.sel)
@@ -105,13 +112,16 @@ class Tab:
     tabs opened by context.new_page() (the fresh-tab retry). `status` gives every goto that HTTP status."""
 
     def __init__(self, by_loc, *, per_page=2, options=(), form=True, load_more_errors=(), try_again_ok=(),
-                 load_more_adds=True, cloudflare_after_submit=False, status=None, fresh=None, error_on_open=False):
+                 load_more_adds=True, cloudflare_after_submit=False, status=None, fresh=None, error_on_open=False,
+                 enter_submits=False, covered=(), chip_sets_from_age=False):
         self.by_loc, self.per_page, self.options, self.form = by_loc, per_page, list(options), form
         self.load_more_errors, self.try_again_ok = list(load_more_errors), list(try_again_ok)
         self.load_more_adds, self.cf_after_submit, self.status = load_more_adds, cloudflare_after_submit, status
         self.fresh, self.error = fresh, error_on_open
         self.url, self.visited, self.clicks, self.tabs, self.closed = "", [], [], [], False
-        self.keyboard, self.typed, self.picked, self.loc, self.shown, self.cf = Keyboard(), "", None, None, 0, False
+        self.keyboard, self.typed, self.picked, self.loc, self.shown, self.cf = Keyboard(self), "", None, None, 0, False
+        self.enter_submits, self.covered, self.chip_sets_from_age = enter_submits, set(covered), chip_sets_from_age
+        self.highlight, self.escapes, self.keys = 0, 0, []
 
     # navigation
     def goto(self, url, **kw):
@@ -154,21 +164,43 @@ class Tab:
     def visible(self, sel):
         if sel == S["load_more"]:
             return not self.error and self.shown < len(self.by_loc[self.loc])
+        if sel == S["date_chip"]:
+            return self.chip_sets_from_age
         return sel in (S["location_input"], S["search_button"]) and self.form
+
+    def key(self, key):
+        self.keys.append(key)
+        if key == "ArrowDown" and self.options and self.typed:
+            self.highlight += 1
+        elif key == "Enter":
+            if self.highlight:
+                self.picked, self.highlight = self.options[self.highlight - 1], 0
+                self.clicks.append("suggestion")
+                if self.enter_submits:
+                    self.submit()
+            else:
+                self.clicks.append("enter")
+                self.submit()
+
+    def submit(self):
+        key = next((k for k in self.by_loc if k and self.picked and k.split(",")[0] in self.picked), None)
+        self.loc, self.shown = key, self.per_page
+        self.url = VANCOUVER if key else CANADA
+        self.cf = self.cf_after_submit
 
     def click(self, sel, i):
         name = NAME.get(sel)
         if name is None or (name in ("date_chip", "remote_chip", "location_input") and not self.visible(sel)) \
-                or (name == "try_again" and not self.error):
+                or (name == "try_again" and not self.error) or name == "modal_close":   # Escape closed it
+            raise FakeTimeout(sel)
+        if name in self.covered:                 # another element would receive the click
+            self.clicks.append(f"{name}:covered")
             raise FakeTimeout(sel)
         self.clicks.append(name)
-        if name == "suggestion":
-            self.picked = self.options[i]
-        elif name == "search_button":
-            key = next((k for k in self.by_loc if k and self.picked and k.split(",")[0] in self.picked), None)
-            self.loc, self.shown = key, self.per_page
-            self.url = VANCOUVER if key else CANADA
-            self.cf = self.cf_after_submit
+        if name == "search_button":
+            self.submit()
+        elif name == "date_chip":
+            self.url += "?fromAge=7"
         elif name == "load_more":
             if self.load_more_errors and self.load_more_errors.pop(0):
                 self.error = True
@@ -470,6 +502,96 @@ def test_job_seen_in_an_earlier_search_gets_no_second_job_page(conn):
     for term in ("software engineer", "software developer"):
         gd._search(sp, dp, term, F(), P, t, "r", signed_in=False)
     assert len(dp.visited) == 1 and t.kept == 2
+
+
+# --- probe fixes (2026-12-13 small probe) --------------------------------------------------------------
+
+def test_suggestion_picked_by_keyboard_not_click(conn):
+    sp = Tab({None: TORONTO, "Vancouver, BC": VAN},
+             options=["Vancouver, BC (Canada)", "North Vancouver, BC (Canada)", "West Vancouver, BC (Canada)"])
+    run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=1))
+    assert sp.keys[:2] == ["ArrowDown", "Enter"] and sp.picked == "Vancouver, BC (Canada)"
+
+
+def test_suggestion_further_down_gets_more_arrows(conn):
+    sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, WA (US)", "Vancouver, BC (Canada)"])
+    run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=1))
+    assert sp.keys[:3] == ["ArrowDown", "ArrowDown", "Enter"] and sp.picked == "Vancouver, BC (Canada)"
+
+
+def test_enter_on_the_suggestion_that_searches_needs_no_button(conn):
+    sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, BC (Canada)"], enter_submits=True)
+    run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=1))
+    assert sp.clicks == ["location_input", "suggestion"]
+
+
+def test_covered_search_button_clears_overlays_and_retries(conn):
+    sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, BC"], covered={"search_button"})
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=1))
+    assert sp.clicks[-2:] == ["search_button:covered", "search_button"] and sp.escapes == 1
+    assert "not verified" not in t.result()["notes"]
+
+
+def test_covered_load_more_clears_the_modal_and_retries_once(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 106)}, options=["Vancouver, BC"], covered={"load_more"})
+    t = run(sp, JobTab(), conn)
+    assert sp.clicks.count("load_more:covered") == 1 and sp.clicks.count("load_more") == 2 and t.kept == 6
+
+
+def test_load_more_covered_twice_stops_paging(conn):
+    class Stubborn(Tab):
+        def click(self, sel, i):
+            if sel == S["load_more"]:
+                self.clicks.append("load_more:covered")
+                raise FakeTimeout(sel)
+            super().click(sel, i)
+    sp = Stubborn({None: [], "Vancouver, BC": ids(100, 106)}, options=["Vancouver, BC"])
+    t = run(sp, JobTab(), conn)
+    assert sp.clicks.count("load_more:covered") == 2 and t.kept == 2   # one retry, then the search ends
+
+
+def test_date_chip_waits_and_retries_when_covered(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 102)}, options=["Vancouver, BC"], chip_sets_from_age=True,
+             covered={"date_chip"})
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", recency="week"))
+    assert sp.clicks.count("date_chip:covered") == 1 and "date filter applied with" in t.result()["notes"]
+
+
+def test_job_pages_open_on_the_results_host():
+    res = "https://www.glassdoor.ca/Job/vancouver-software-developer-jobs-SRCH_IL.0,9_IC2278756_KO10,28.htm"
+    fr = "https://fr.glassdoor.ca/job-listing/software-developer-genus-JV_IC2278756_KO0,18.htm?jl=1010328683498"
+    assert gd.job_page_url(fr, res) == \
+        "https://www.glassdoor.ca/job-listing/software-developer-genus-JV_IC2278756_KO0,18.htm?jl=1010328683498"
+    assert gd.job_page_url("/job-listing/x-JV_1.htm?jl=1", res) == "https://www.glassdoor.ca/job-listing/x-JV_1.htm?jl=1"
+    assert gd.job_page_url("/job-listing/x.htm?jl=1", "") == "https://www.glassdoor.com/job-listing/x.htm?jl=1"
+    assert gd.job_page_url("https://example.com/apply", res) == "https://example.com/apply"
+
+
+def test_search_opens_job_pages_on_the_results_host(conn):
+    class FrCards(Tab):
+        def content(self):
+            return super().content().replace('href="/job-listing/', 'href="https://fr.glassdoor.ca/job-listing/')
+    sp = FrCards({None: ids(100, 102)})
+    dp = JobTab()
+    run(sp, dp, conn, f=F())
+    assert dp.visited and all(u.startswith("https://www.glassdoor.ca/job-listing/") for u in dp.visited)
+
+
+@pytest.mark.parametrize("text,want", [("5d", 5), ("25d", 25), ("1d", 1), ("24h", 0), ("2h", 0)])
+def test_card_age_labels_parse(text, want):
+    from datetime import datetime, timedelta, timezone
+    assert gd.parse_posted_at(text) == (datetime.now(timezone.utc) - timedelta(days=want)).date().isoformat()
+
+
+def test_card_age_30_plus_stays_unknown():
+    assert gd.parse_posted_at("30d+") is None
+
+
+def test_cards_get_posted_at(conn):
+    sp = Tab({None: [card("100", age="3d"), card("101", age="30d+")]})
+    run(sp, JobTab(), conn, f=F())
+    got = saved(conn)
+    assert got["100"]["posted_at"] is not None and got["101"]["posted_at"] is None
 
 
 def test_no_user_agent_override():

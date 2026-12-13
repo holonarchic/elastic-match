@@ -80,8 +80,11 @@ SELECTORS = {
     "search_button": '[data-test="search-button"]',
     "load_more": '[data-test="load-more"]',
     "try_again": 'button:has-text("Try again")',
-    "date_chip": 'button:has-text("Date posted")',
-    "remote_chip": 'button:has-text("Remote only")',
+    "date_chip": 'button:has-text("Date posted"):visible',
+    "remote_chip": 'button:has-text("Remote only"):visible',
+    # overlays seen covering the page: the "Never Miss an Opportunity" job-alert modal, header dropdowns
+    "modal_close": '[role="dialog"] button[aria-label="Close"], [data-test="job-alert-modal-close"], '
+                   'button[aria-label="Close"]:visible',
     "heading": "h1",
     "job_description_content": '[data-test="jobDescriptionContent"]',
     # standalone job page selectors (differ from the inline panel)
@@ -164,7 +167,10 @@ def parse_posted_at(text: str) -> str | None:
     if t in ("just now", "today", "just posted"):
         return ci.today()
     if re.search(r"30\+", t):
-        return None
+        return None   # "30d+": older than 30 days, date unknown
+    m = re.fullmatch(r"(\d+)\s*([dh])", t)   # the card's age label: "5d", "24h" (probe 2026-12-13)
+    if m:
+        return ci.today() if m.group(2) == "h" else ci.ago(int(m.group(1)), "day")
     return ci.relative_date(t)
 
 
@@ -400,6 +406,18 @@ def is_error_state(html: str) -> bool:
     return bool(ERROR_TEXT.search(br.text_of(s.body) if s.body else ""))
 
 
+def job_page_url(href: str, results_url: str | None) -> str:
+    """The job page on the results page's host. Probe 2026-12-13: cards on www.glassdoor.ca linked to
+    fr.glassdoor.ca (French pages, and the first one hit Cloudflare), so any Glassdoor host in the card
+    link is replaced by the host the results came from (www.glassdoor.com if that isn't Glassdoor)."""
+    r = urlsplit(results_url or "")
+    base = f"{r.scheme}://{r.netloc}" if r.scheme and "glassdoor." in r.netloc else "https://www.glassdoor.com"
+    u = urlsplit(urljoin(base + "/", href))
+    if "glassdoor." not in u.netloc:
+        return u.geturl()
+    return f"{base}{u.path}" + (f"?{u.query}" if u.query else "")
+
+
 def card_ids(html: str) -> list[str]:
     return [job_id(clean_job_url(c["href"])) for c in extract_cards(html) if c["href"]]
 
@@ -451,14 +469,43 @@ def _ui(t: br.Tally, kind: str) -> None:
     clicks[kind] = clicks.get(kind, 0) + 1
 
 
-def _click(page, sel_key: str, t: br.Tally, nth: int = 0) -> bool:
+def _clear_overlays(page) -> None:
+    """Close what can cover the results: Escape (dropdowns, the job-alert modal), then a dialog's close
+    button if one is still showing. Probe 2026-12-13: the "Never Miss an Opportunity" modal covered
+    "Show more jobs" on page 3; a header dropdown was open when the "Date posted" click failed."""
     try:
-        page.locator(SELECTORS[sel_key]).nth(nth).click(timeout=CLICK_TIMEOUT)
-    except Exception as e:  # noqa: BLE001
-        _step(page, "click_failed", control=sel_key, error=type(e).__name__)
-        return False
-    _ui(t, sel_key)
-    return True
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(500)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        page.locator(SELECTORS["modal_close"]).first.click(timeout=1_000)
+        page.wait_for_timeout(300)
+    except Exception:  # noqa: BLE001 - nothing to close
+        pass
+
+
+def _click(page, sel_key: str, t: br.Tally, nth: int = 0, *, retry: bool = False) -> bool:
+    """Click a control. With `retry`: wait for it to be visible first, and on a failed click (covered,
+    re-rendering) clear the overlays and try once more."""
+    loc = page.locator(SELECTORS[sel_key]).nth(nth)
+    for attempt in range(2 if retry else 1):
+        if retry:
+            try:
+                loc.wait_for(state="visible", timeout=5_000)
+            except Exception:  # noqa: BLE001 - the click below reports it
+                pass
+        try:
+            loc.click(timeout=CLICK_TIMEOUT)
+        except Exception as e:  # noqa: BLE001
+            _step(page, "click_failed", control=sel_key, error=type(e).__name__, attempt=attempt + 1)
+            if retry and attempt == 0:
+                _clear_overlays(page)
+                continue
+            return False
+        _ui(t, sel_key)
+        return True
+    return False
 
 
 def _visible(page, sel_key: str) -> bool:
@@ -556,6 +603,14 @@ def _results(sp, url: str, t: br.Tally) -> str | None:
     return html
 
 
+def _wait_load(page) -> None:
+    try:
+        page.wait_for_load_state("load", timeout=30_000)
+    except Exception:  # noqa: BLE001 - a client-side search has no load event
+        pass
+    page.wait_for_timeout(500)
+
+
 def _set_location(sp, location: str, t: br.Tally) -> tuple[bool, str | None]:
     """Type the location into the search form, pick the matching suggestion, submit. Returns (submitted,
     HTML with listings or None). Not submitted (no form): the caller keeps the page it had."""
@@ -579,30 +634,30 @@ def _set_location(sp, location: str, t: br.Tally) -> tuple[bool, str | None]:
     _step(sp, "location_typed", text=location, options=options[:10], picked=options[i] if i is not None else None)
     if i is None:
         t.notes.append(f"no Glassdoor location suggestion matched '{location}'")
-    else:
-        _click(sp, "suggestion", t, nth=i)
-        sp.wait_for_timeout(300)
-    if not _click(sp, "search_button", t):
+    else:   # keyboard, not a click: the list closed before a click landed (probe 2026-12-13)
         try:
+            for _ in range(i + 1):
+                box.press("ArrowDown")
             box.press("Enter")
-            _ui(t, "search_button")
-        except Exception:  # noqa: BLE001
-            pass
-    try:
-        sp.wait_for_load_state("load", timeout=30_000)
-    except Exception:  # noqa: BLE001 - a client-side search has no load event
-        pass
+            _ui(t, "suggestion")
+        except Exception as e:  # noqa: BLE001
+            _step(sp, "suggestion_key_failed", error=type(e).__name__)
+        _wait_load(sp)
+    if not location_applied(sp.url, sp.title(), sp.content(), location):   # Enter didn't search yet
+        if not _click(sp, "search_button", t, retry=True):
+            try:
+                box.press("Enter")
+                _ui(t, "search_button")
+            except Exception:  # noqa: BLE001
+                pass
+        _wait_load(sp)
     _clear_cloudflare(sp, "the search with the location set")
     html = _listings(sp, t, "the search with the location set")
     _step(sp, "submitted", url=sp.url, title=sp.title(), listings=html is not None)
     return True, html
 
 
-def _chip(sp, chip: str, labels: tuple[str, ...], t: br.Tally) -> None:
-    """Click a filter chip, then the first menu entry whose text matches one of `labels` (if any given)."""
-    if not _click(sp, chip, t):
-        return
-    sp.wait_for_timeout(500)
+def _menu_pick(sp, chip: str, labels: tuple[str, ...], t: br.Tally) -> bool:
     for label in labels:
         try:
             sp.locator(f'[role="option"]:has-text("{label}"), button:has-text("{label}"), '
@@ -610,7 +665,24 @@ def _chip(sp, chip: str, labels: tuple[str, ...], t: br.Tally) -> None:
         except Exception:  # noqa: BLE001
             continue
         _ui(t, f"{chip}_option")
-        break
+        return True
+    return False
+
+
+def _chip(sp, chip: str, labels: tuple[str, ...], t: br.Tally) -> None:
+    """Click a filter chip (waiting for it to show, clearing overlays and retrying once), then the first
+    menu entry whose text matches one of `labels`. If no entry matched, the menu is opened once more."""
+    for attempt in range(2 if labels else 1):
+        if attempt:
+            _clear_overlays(sp)
+        if not _click(sp, chip, t, retry=True):
+            return
+        sp.wait_for_timeout(500)
+        if not labels:
+            break
+        if _menu_pick(sp, chip, labels, t):
+            break
+        _step(sp, "chip_menu_empty", control=chip, attempt=attempt + 1)
     try:
         sp.wait_for_load_state("load", timeout=15_000)
     except Exception:  # noqa: BLE001
@@ -671,7 +743,7 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
                 break   # no "Show more jobs": the last page
             time.sleep(PAGE_DELAY)
             before = len(card_ids(html))
-            if not _click(sp, "load_more", t):
+            if not _click(sp, "load_more", t, retry=True):
                 break
             r = _settle(sp, lambda h: len(card_ids(h)) > before)
             _step(sp, "load_more", page=n + 1, outcome=r, cards_before=before)
@@ -702,7 +774,7 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
                 continue
             job_url = clean_job_url(raw["href"])
             jid = job_id(job_url)
-            href = urljoin(sp.url if (sp.url or "").startswith("http") else "https://www.glassdoor.com/", raw["href"])
+            href = job_page_url(raw["href"], sp.url)
             lo, hi = parse_salary(raw["salary_text"])
             sal_text, rating = raw["salary_text"], parse_rating(raw["rating_text"])
             text = None
