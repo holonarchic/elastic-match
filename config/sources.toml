@@ -83,7 +83,7 @@ skill = "source-careers"
 # source-probe run passes and status is set to "passed".
 [linkedin]                     # logged-out public job search in a visible Chromium
 access = "browser"
-status = "unprobed"
+status = "passed"              # probe 2026-12-13 (spikes/linkedin_probe.py --full); condition: first daily run clean
 role = "feed"
 skill = "source-browser-boards"
 

@@ -96,7 +96,8 @@ Findings:
 | Greenhouse / Lever / Ashby public APIs | **Pass (reliable, cheap), but partial coverage.** Keep them as the core source and maintain a curated, growing company list |
 | Workday boards (`*.myworkdayjobs.com` JSON endpoint) | **Next to probe.** Needed for the large employers |
 | Aggregator APIs (for example, Adzuna Canada) | **To probe.** Wider net for discovering companies; quality unknown |
-| LinkedIn / Indeed | The owner handles platform terms personally (see CLAUDE.md). Not probed |
+| LinkedIn | **Pass, browser session (logged out), one condition: the first daily run must also finish clean** (2026-12-13). 32 searches → 206 posts, all with descriptions; 429s with content are read, really walled pages get one fresh-tab retry. Discovery + direct; no employer apply link |
+| Indeed | Ported fetcher, unprobed. First run found that a city location goes to `www.indeed.com` (US), so "Vancouver, BC" drops every card |
 | HiringCafe | **Pass, browser session only** (Cloudflare blocks plain code). Use directly + registry feed |
 | Wellfound | **Pass, plain code.** Native posts used directly; ATS-imported posts routed to their board |
 | HN "Who is hiring?" (Algolia API) | **Pass, plain code.** Use directly; Canada-remote and small shops |

@@ -28,6 +28,7 @@ def conn(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "LOGS", tmp_path / "logs")
     for mod in (linkedin, indeed, glassdoor, hnhiring, ycombinator):
         monkeypatch.setattr(mod, "DELAY", 0)
+    monkeypatch.setattr(linkedin, "RETRY_WAIT", 0)
     monkeypatch.setattr(glassdoor, "JITTER", 0)
     monkeypatch.setattr(glassdoor, "PAGE_DELAY", 0)
     monkeypatch.setattr(br, "POLL", 0)
@@ -218,6 +219,21 @@ class FakePage:
         self.visited.append(url)
         return None
 
+    @property
+    def context(self):
+        """new_page() gives a tab of the same kind and routes; set `fresh_routes` to serve it others."""
+        outer = self
+
+        class Ctx:
+            def new_page(self):
+                tab = type(outer)(getattr(outer, "fresh_routes", outer.routes), outer.titles)
+                outer.tabs = [*getattr(outer, "tabs", []), tab]
+                return tab
+        return Ctx()
+
+    def close(self):
+        self.closed = True
+
     def reload(self, **kw):
         return None
 
@@ -303,6 +319,87 @@ def test_linkedin_pages_until_a_short_page(conn, fake_pw):
     t = br.Tally(conn, "linkedin")
     linkedin._search(sp, FakePage({}), "x", F(), P, t, "r")
     assert t.kept == 26 and len(sp.visited) == 2
+
+
+def test_linkedin_detail_429_saves_the_page_without_details_then_stops(conn, fake_pw):
+    class LimitedPage(FakePage):
+        def goto(self, url, **kw):
+            super().goto(url, **kw)
+            return type("Resp", (), {"status": 429})()
+    full = li_results(*[li_card(str(i), "Software Engineer", "A", "Vancouver, BC") for i in range(25)])
+    sp = FakePage({"start=0": full, "start=25": li_results(li_card("99", "Software Engineer", "A", "Vancouver, BC"))})
+    dp = LimitedPage({})
+    t = br.Tally(conn, "linkedin")
+    with pytest.raises(Blocked, match="429"):
+        linkedin._search(sp, dp, "x", F(), P, t, "r")
+    assert len(dp.visited) == 1                      # no detail request after the 429
+    assert len(sp.visited) == 1                      # no further results page
+    saved = posts(conn, "linkedin")
+    assert t.kept == 25 and len(saved) == 25 and all(p["description_text"] is None for p in saved.values())
+
+
+def test_linkedin_detail_429_with_the_posting_behind_the_modal_is_read(conn, fake_pw):
+    class ModalPage(FakePage):
+        def goto(self, url, **kw):
+            super().goto(url, **kw)
+            return type("Resp", (), {"status": 429})()
+    sp = FakePage({"start=0": li_results(li_card("111", "Software Engineer", "Acme", "Vancouver, BC"),
+                                         li_card("112", "Software Engineer", "Acme", "Vancouver, BC"))})
+    dp = ModalPage({"/jobs/view/111/": LI_DETAIL, "/jobs/view/112/": LI_DETAIL})
+    t = br.Tally(conn, "linkedin")
+    linkedin._search(sp, dp, "x", F(), P, t, "r")
+    saved = posts(conn, "linkedin")
+    assert len(dp.visited) == 2 and all(p["description_text"].startswith("Build APIs") for p in saved.values())
+
+
+class Status429Page(FakePage):
+    def goto(self, url, **kw):
+        super().goto(url, **kw)
+        return type("Resp", (), {"status": 429})()
+
+
+def test_linkedin_results_page_429_with_results_is_read(conn, fake_pw):
+    sp = Status429Page({"start=0": li_results(li_card("7", "Software Engineer", "A", "Vancouver, BC"))})
+    t = br.Tally(conn, "linkedin")
+    linkedin._search(sp, FakePage({}), "x", F(), P, t, "r")
+    assert t.kept == 1
+
+
+def test_linkedin_results_page_429_without_results_stops(conn, fake_pw):
+    sp = Status429Page({"start=0": "<html><body>home</body></html>"})
+    with pytest.raises(Blocked, match="429"):
+        linkedin._search(sp, FakePage({}), "x", F(), P, br.Tally(conn, "linkedin"), "r")
+
+
+def test_linkedin_walled_results_page_is_retried_once_in_a_fresh_tab(conn, fake_pw):
+    sp = Status429Page({"start=0": "<html><body>home</body></html>"})
+    sp.fresh_routes = {"start=0": li_results(li_card("8", "Software Engineer", "A", "Vancouver, BC"))}
+    t = br.Tally(conn, "linkedin")
+    linkedin._search(sp, FakePage({}), "x", F(), P, t, "r")
+    assert t.kept == 1 and len(sp.tabs) == 1 and sp.tabs[0].closed
+
+
+def test_linkedin_walled_detail_is_retried_once_then_stops(conn, fake_pw):
+    sp = FakePage({"start=0": li_results(li_card("1", "Software Engineer", "A", "Vancouver, BC"),
+                                         li_card("2", "Software Engineer", "A", "Vancouver, BC"))})
+    dp = Status429Page({})
+    dp.fresh_routes = {"/jobs/view/1/": LI_DETAIL}          # the retry of job 1 works; job 2's does not
+    t = br.Tally(conn, "linkedin")
+    with pytest.raises(Blocked):
+        linkedin._search(sp, dp, "x", F(), P, t, "r")
+    saved = posts(conn, "linkedin")
+    assert saved["1"]["description_text"].startswith("Build APIs") and saved["2"]["description_text"] is None
+    assert len(dp.tabs) == 2                                 # one retry per walled page, no more
+
+
+def test_linkedin_job_in_two_searches_gets_one_detail_page(conn, fake_pw):
+    sp = FakePage({"start=0": li_results(li_card("111", "Software Engineer", "Acme", "Vancouver, BC"))})
+    dp = FakePage({"/jobs/view/111/": LI_DETAIL})
+    t = br.Tally(conn, "linkedin")
+    linkedin._search(sp, dp, "software engineer", F(), P, t, "r")
+    linkedin._search(sp, dp, "software developer", F(), P, t, "r")
+    assert len(dp.visited) == 1 and t.kept == 2
+    assert posts(conn, "linkedin")["111"]["description_text"].startswith("Build APIs")   # not blanked by the repeat
 
 
 # --- indeed ------------------------------------------------------------------------------------------

@@ -31,7 +31,9 @@ PAGE_SIZE = 30
 DELAY = 2.5
 JITTER = 1.0
 PAGE_DELAY = 3.0
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+# No user-agent override: a hard-coded one went stale (Chrome 131/124 claimed while Chromium 160 ran,
+# so the UA disagreed with the browser's own client hints). The visible Chromium sends its own, consistent UA.
+UA = None
 
 SELECTORS = {
     "job_listing": '[data-test="jobListing"]',

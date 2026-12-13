@@ -5,7 +5,12 @@ Per intent phrase and profile search entry: up to 3 result pages of 25 cards; st
 list is missing or empty or a page has fewer than 25 cards; stop the phrase after 5 cards in a row fail
 to parse. The include rule runs on each card; kept cards get their detail page (3 s apart): Escape
 closes the sign-in modal, "show more" is clicked, and the description and applicant count are read.
-A failed detail keeps the card data. A security check pauses the run for the owner; if it is still
+A failed detail keeps the card data. A detail page served with 429 but carrying the posting (behind the
+sign-in modal) is read normally; a 403/429 with no description on a detail page stops detail requests (no retry): the
+rest of that results page is saved from the card alone (description filled on a later run), then the
+run stops with Blocked, so the source is not recorded as a good fetch. A results page served with 429 but carrying the results list is read the same way. A page that is
+really walled (403/429 and no content) gets one retry in a fresh tab after RETRY_WAIT s, the owner's call
+(2026-12-12) and an exception to the package's "never retry harder" rule; walled again, the run stops. A security check pauses the run for the owner; if it is still
 there after the wait, the run stops with Blocked (posts already saved stay saved).
 """
 from __future__ import annotations
@@ -24,7 +29,10 @@ MAX_PAGES = 3
 PAGE_SIZE = 25
 MAX_CONSECUTIVE_FAILS = 5
 DELAY = 3.0
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+RETRY_WAIT = 10.0   # pause before the one fresh-tab retry of a walled page (owner's call, 2026-12-12)
+# No user-agent override: a hard-coded one went stale (Chrome 131/124 claimed while Chromium 160 ran,
+# so the UA disagreed with the browser's own client hints). The visible Chromium sends its own, consistent UA.
+UA = None
 
 # Centralised so they're easy to update when LinkedIn's DOM changes.
 SELECTORS = {
@@ -39,6 +47,7 @@ SELECTORS = {
     "detail_description_fallback": ".description__text--rich",
     "detail_applicant_count": ".num-applicants__caption",
     "detail_show_more": "button.show-more-less-html__button--more",
+    "signin_modal_dismiss": "button.modal__dismiss, button[data-tracking-control-name*='modal_dismiss']",
 }
 CHALLENGE_SELECTOR = '#captcha-internal, iframe[src*="captcha"], [data-challenge]'
 CHALLENGE_TITLES = ("security check", "captcha", "verify you are human", "just a moment")
@@ -129,27 +138,90 @@ def _challenged(page) -> bool:
     return is_challenge(page.title(), page.content())
 
 
-def _detail(page, url: str) -> dict:
-    br.goto(page, url)
+def _read_detail(page) -> dict:
+    """Dismiss the sign-in modal, expand "show more", and parse the job page."""
     page.wait_for_timeout(600)
     page.keyboard.press("Escape")
+    dismiss = page.query_selector(SELECTORS["signin_modal_dismiss"])
+    if dismiss:
+        try:
+            if dismiss.is_visible():
+                dismiss.click(timeout=2_000)
+        except Exception:  # noqa: BLE001 - Escape usually closed it already
+            pass
     page.wait_for_timeout(300)
     more = page.query_selector(SELECTORS["detail_show_more"])
     if more:
         try:
-            more.click()
+            more.click(timeout=2_000)
         except Exception:  # noqa: BLE001
             pass
         page.wait_for_timeout(300)
     return parse_detail(page.content())
 
 
+def _fresh_tab(page, url: str):
+    """The owner's retry for a walled page: wait RETRY_WAIT s, open `url` once in a new tab of the same
+    window. Returns the tab (the caller reads it, then closes it), or None if it could not be opened."""
+    time.sleep(RETRY_WAIT)
+    try:
+        tab = page.context.new_page()
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        br.goto(tab, url)
+    except Blocked:
+        pass   # the status alone is not the verdict: the caller checks the content
+    except Exception:  # noqa: BLE001
+        _close(tab)
+        return None
+    return tab
+
+
+def _close(tab) -> None:
+    try:
+        tab.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _detail(page, url: str) -> dict:
+    """The job page. LinkedIn often answers a logged-out job page with HTTP 429 plus a sign-in modal over
+    the full posting: the modal is dismissed and the page read. A 429 with no posting gets one retry in a
+    fresh tab; only if that is walled too does it stop (Blocked)."""
+    status_block = None
+    try:
+        br.goto(page, url)
+    except Blocked as e:
+        status_block = e
+    detail = _read_detail(page)
+    if status_block is None or detail["raw_text"]:
+        if status_block is not None:
+            detail["served_status"] = str(status_block).split()[0]
+        return detail
+    tab = _fresh_tab(page, url)
+    if tab is not None:
+        try:
+            detail = _read_detail(tab)
+        finally:
+            _close(tab)
+        if detail["raw_text"]:
+            detail["served_status"] = "retried"
+            return detail
+    raise status_block
+
+
 def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id) -> None:
     from playwright.sync_api import TimeoutError as PWTimeout
     reported = fails = 0
+    limited: str | None = None   # set by a 403/429 on a detail page
     for n in range(br.page_limit(f, PAGE_SIZE, MAX_PAGES)):
         url = build_search_url(term, f, n * PAGE_SIZE)
-        br.goto(sp, url)
+        status_block = None
+        try:   # LinkedIn often serves results with HTTP 429 and a "Sign in to view more jobs" modal on top
+            br.goto(sp, url)
+        except Blocked as e:
+            status_block = e
         if _challenged(sp):
             if not br.wait_for_owner(sp, _challenged, SOURCE, f"security check on results page {n}"):
                 raise Blocked("security check not cleared")
@@ -158,9 +230,25 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id) -> N
                 raise Blocked("security check still there after the owner's turn")
         try:
             sp.wait_for_selector(SELECTORS["results_list"], timeout=10_000)
+            html = sp.content()
         except PWTimeout:
-            break
-        cards = parse_cards(sp.content())
+            if status_block is None:
+                break
+            # a 403/429 with no results behind it: one retry in a fresh tab, then stop
+            html = None
+            tab = _fresh_tab(sp, url)
+            if tab is not None:
+                try:
+                    tab.wait_for_selector(SELECTORS["results_list"], timeout=10_000)
+                    html = tab.content()
+                except PWTimeout:
+                    pass
+                finally:
+                    _close(tab)
+            if html is None:
+                raise status_block from None
+            t.notes.append("a walled results page was read on retry in a fresh tab")
+        cards = parse_cards(html)
         if not cards:
             break
         for card in cards:
@@ -179,12 +267,14 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id) -> N
             job_url = clean_job_url(card["href"])
             jid = job_id(job_url)
             detail = {}
-            if not t.has_description(jid):
+            if limited is None and not t.has_description(jid):
                 time.sleep(DELAY)
                 try:
                     detail = _detail(dp, job_url)
-                except Blocked:
-                    raise
+                except Blocked as e:
+                    # 403/429 on a detail page: no more detail requests (no retry); the cards already on
+                    # this page are saved without a description, and the run stops after this page.
+                    limited = str(e)
                 except Exception:  # noqa: BLE001 - careerindex: a failed detail keeps the card data
                     detail = {}
             raw = detail.get("raw_text")
@@ -199,8 +289,10 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id) -> N
                    run_id=run_id, profile=profile)
             reported += 1
             if f.max_results and reported >= f.max_results:
-                return
-        if len(cards) < PAGE_SIZE:
+                break
+        if limited is not None:
+            raise Blocked(f"{limited} on a detail page; the rest of that results page was saved without descriptions")
+        if (f.max_results and reported >= f.max_results) or len(cards) < PAGE_SIZE:
             break
 
 

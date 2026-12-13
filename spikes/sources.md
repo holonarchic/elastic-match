@@ -115,6 +115,22 @@ Found it (it is `jobfairr.com`). Script: [jobfairr_probe.py](jobfairr_probe.py).
 - **A job page** has the title, presence (remote/hybrid/onsite), team, "Posted N days ago", "N+ years experience", the full description and the apply link. There's no JSON-LD, so parse the HTML. Stale posts appear (292 days old in one sample).
 - **Verdict: pass.** (a) **Registry feed**: walk the sitemap, then each company page, and run `board_of()` on the apply links to get about 500 Canadian companies with exact boards. (b) **Direct use** only for companies with a custom ATS that our fetchers can't read; re-check those with the sitemap's `lastmod`.
 
+### 6. LinkedIn (2026-12-13): pass in a visible browser, logged out, with one condition
+
+Script: [linkedin_probe.py](linkedin_probe.py) (`--full` for the profile's real search shape), harness [ported_probe_lib.py](ported_probe_lib.py). It runs the ported fetcher (`elastic_match/sources/linkedin.py`) against a scratch DB. robots.txt disallows `/jobs/` for `*` (recorded only; decision 6, owner's call).
+- **Access method:** a visible Playwright Chromium (`run: browser`, main session only, not a headless cron job). Search: `www.linkedin.com/jobs/search/?keywords=&location=&f_TPR=&f_WT=&start=`, 25 server-rendered cards a page (`ul.jobs-search__results-list`). Job page: `ca.linkedin.com/jobs/view/{slug}-{id}`, which gives the description (`.show-more-less-html__markup`) and applicant count. No login, no cookies.
+- **The 429 trap:** LinkedIn often answers a logged-out page with **HTTP 429 but serves the full content** under a "Sign in to view more jobs" modal. A really walled page has a 429, no content, and a redirect to the homepage. The fetcher now reads a 429 page when its content is there; a page that is really walled gets **one retry in a fresh tab after 10 s** (the owner's call, 2026-12-12, an exception to "never retry harder"). If the retry is walled too, the run stops, and it still saves the cards already read.
+- **The runs:**
+  - **Old code, runs 1–5:** the fetcher stopped on the status code. Runs 1, 2 and 4 got a 429 after 7, 3 and 0 job pages; run 3 was interrupted; and run 5 got a 429 on the search page itself.
+  - **Stale user agent:** the hard-coded user agent claimed Chrome 131 while Chromium 160 ran, so it disagreed with the browser's client hints. With that override removed, small run 6 was clean (10/10 descriptions).
+  - **Full-shape runs** (16 phrases × {Vancouver, Canada remote} = 32 searches, max 10 jobs each):
+    - Run 1 stopped on a 429 search page that still held its results.
+    - Run 2 stopped on a really walled job page.
+    - **Run 3: ok.** 351 navigations in 34 min, 40 of them 429s (10 search, 30 job pages), none fatal. **206 posts, 206 with descriptions** (median 5,520 chars).
+- **Data:** company, title, location, posted date (183/206 have one; ages 1–7 days with `f_TPR=r604800`), description, applicant count. **No employer apply link**: `apply_url` is the LinkedIn page, so match companies to the registry by name. 139 companies, **112 new to the registry**. Scope: 96 Vancouver, 110 Canada remote; 32 cards dropped by the role rule, 0 by location.
+- **Fix found by the probe:** a job that appeared in several searches got its page fetched again each time (319 job pages for 206 posts). `Tally` now remembers descriptions saved in the same run, which should save about 110 requests per run.
+- **Verdict: pass, with one condition:** the first real daily run (another day, the same shape) must also finish without a fatal block. **Decision 7 proposal: discovery plus direct.** Posts are stored as fetched; companies feed the registry by name; applying goes through the employer's ATS when the registry knows it, otherwise the human-submit queue.
+
 ## What makes a lead "effective"
 
 A site scores well when most of these hold:

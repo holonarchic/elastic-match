@@ -125,6 +125,8 @@ class Tally:
         self.kept += 1
         self.new += db.upsert_post(self.conn, self.source, job_id, fields, run_id=run_id, profile=profile.name)
         self.conn.commit()
+        if fields.get("description_text"):   # a job seen again in a later search of this run needs no detail page
+            self.have_desc.add(db.post_id(self.source, job_id))
 
     def result(self, extra_note: str = "") -> dict:
         notes = "; ".join(n for n in [*dict.fromkeys(self.notes), extra_note] if n)
@@ -142,7 +144,7 @@ def location_string(loc: str, f: Filters) -> str:
 class Session:
     """A visible Chromium for one source run. `persistent` keeps cookies in data/browser/{source}/."""
 
-    def __init__(self, source: str, *, user_agent: str, persistent: bool = False):
+    def __init__(self, source: str, *, user_agent: str | None = None, persistent: bool = False):
         self.source, self.user_agent, self.persistent = source, user_agent, persistent
         self.signed_in = persistent and (PROFILE_DIR / source / LOGIN_MARK).exists()
 
@@ -151,7 +153,7 @@ class Session:
         cfg = settings()
         hide = bool(cfg["delegate_user_browser_authority"])
         args = HIDE_AUTOMATION_ARGS if hide else []
-        opts = {"user_agent": self.user_agent} if hide else {}
+        opts = {"user_agent": self.user_agent} if hide and self.user_agent else {}   # None: Chromium's own UA
         self._pw = sync_playwright().start()
         try:
             if self.persistent:
@@ -226,12 +228,10 @@ def text_of(el) -> str:
 # --- sign-in (careerindex beginLogin) ---------------------------------------------------------
 
 def login(source: str) -> int:
-    from elastic_match.sources import glassdoor, indeed
     if source not in LOGIN_URLS:
         print(f"{source} has no sign-in; sources with one: {', '.join(LOGIN_URLS)}", file=sys.stderr)
         return 2
-    ua = {"indeed": indeed.UA, "glassdoor": glassdoor.UA}[source]
-    with Session(source, user_agent=ua, persistent=True) as s:
+    with Session(source, persistent=True) as s:
         page = s.context.pages[0] if s.context.pages else s.context.new_page()
         try:
             page.goto(LOGIN_URLS[source], wait_until="domcontentloaded", timeout=30_000)

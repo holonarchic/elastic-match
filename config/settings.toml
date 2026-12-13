@@ -18,6 +18,6 @@ silence_days = 30       # submitted with no reply this long -> a "silence" outco
 
 # Browser sources: linkedin, indeed, glassdoor (elastic_match/sources/_browser.py).
 [browser]
-delegate_user_browser_authority = true  # launch the browser as the owner would use it: AutomationControlled off, navigator.webdriver false, desktop Chrome UA (owner's call, decision 6)
+delegate_user_browser_authority = true  # launch the browser as the owner would use it: AutomationControlled off, navigator.webdriver false; Chromium sends its own UA (owner's call, decision 6)
 challenge_wait_s = 300  # how long a run waits for the owner to clear a security check or sign-in wall in the window
 nav_retries = 2         # extra tries, with backoff, for a navigation that times out
