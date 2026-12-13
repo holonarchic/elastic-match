@@ -24,7 +24,7 @@ ERROR = ('<html><body><h2>Zzzzzzzz...</h2><p>This page didn’t load properly. P
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "LOGS", tmp_path / "logs")
-    for name in ("DELAY", "JITTER", "PAGE_DELAY", "RETRY_WAIT", "SETTLE_S"):
+    for name in ("DELAY", "JITTER", "PAGE_DELAY", "RETRY_WAIT", "SETTLE_S", "PANEL_WAIT"):
         monkeypatch.setattr(gd, name, 0)
     monkeypatch.setattr(br, "POLL", 0)
     monkeypatch.setattr(gd, "_challenge_wait", lambda: 0.2)
@@ -67,7 +67,8 @@ class Keyboard:
     def press(self, key):
         if key == "Escape" and self.tab is not None:
             self.tab.escapes += 1
-            self.tab.covered.clear()
+            if self.tab.cover_hit:          # Escape closes the overlay once it has blocked a click
+                self.tab.covered.clear()
 
 
 class Loc:
@@ -114,7 +115,8 @@ class Tab:
 
     def __init__(self, by_loc, *, per_page=2, options=(), form=True, load_more_errors=(), try_again_ok=(),
                  load_more_adds=True, cloudflare_after_submit=False, status=None, fresh=None, error_on_open=False,
-                 enter_submits=False, covered=(), chip_sets_from_age=False, cf_polls=None, cf_always=False):
+                 enter_submits=False, covered=(), chip_sets_from_age=False, cf_polls=None, cf_always=False,
+                 panel=False, panel_stale=(), panel_texts=None, hidden_ids=(), vis=None, navigate_ids=()):
         self.by_loc, self.per_page, self.options, self.form = by_loc, per_page, list(options), form
         self.load_more_errors, self.try_again_ok = list(load_more_errors), list(try_again_ok)
         self.load_more_adds, self.cf_after_submit, self.status = load_more_adds, cloudflare_after_submit, status
@@ -124,12 +126,18 @@ class Tab:
         self.enter_submits, self.covered, self.chip_sets_from_age = enter_submits, set(covered), chip_sets_from_age
         self.highlight, self.escapes, self.keys = 0, 0, []
         self.cf_polls, self.cf_always, self.reloads = cf_polls, cf_always, 0   # cf_polls: clears on its own
+        self.cover_hit = False
+        # side panel: shows `selected` (Glassdoor preselects the first card); "Show more" expands it
+        self.panel, self.panel_stale, self.panel_texts = panel, set(panel_stale), panel_texts or {}
+        self.hidden_ids, self.vis, self.navigate_ids = set(hidden_ids), vis, set(navigate_ids)
+        self.selected, self.expanded, self.card_clicks, self.back = None, False, [], None
 
     # navigation
     def goto(self, url, **kw):
         self.visited.append(url)
         here = url == VANCOUVER                     # the SEO URL keeps its location; anything else: Canada
         self.url, self.loc, self.shown = (VANCOUVER, "Vancouver, BC", self.per_page) if here else (CANADA, None, self.per_page)
+        self.preselect()
         return type("Resp", (), {"status": self.status})() if self.status else None
 
     def reload(self, **kw):
@@ -190,14 +198,45 @@ class Tab:
         self.loc, self.shown = key, self.per_page
         self.url = VANCOUVER if key else CANADA
         self.cf = self.cf_after_submit
+        self.preselect()
+
+    def preselect(self):
+        first = self.by_loc.get(self.loc) or []
+        self.selected = gd.extract_cards(first[0])[0]["href"].split("jl=")[1].split("&")[0] if first else None
+        self.expanded = False
+
+    def go_back(self, **kw):
+        self.url, self.back = self.back, None
+
+    def evaluate(self, js):
+        if self.vis is not None:
+            return self.vis
+        ids_ = [c["href"].split("jl=")[1].split("&")[0] for c in gd.extract_cards(self.content())]
+        return {i: ("display:none" if i in self.hidden_ids else "") for i in ids_}
 
     def click(self, sel, i):
+        if sel.startswith('[data-test="jobListing"][data-jobid="'):
+            jid = sel.split('data-jobid="')[1].split('"')[0]
+            self.card_clicks.append(jid)
+            self.clicks.append("card")
+            if jid in self.navigate_ids:
+                self.back, self.url = self.url, f"https://www.glassdoor.ca/job-listing/x-JV_{jid}.htm?jl={jid}"
+            elif jid not in self.panel_stale:
+                self.selected, self.expanded = jid, False
+            return
+        if sel == S["panel_show_more"]:
+            if not (self.panel and self.selected):
+                raise FakeTimeout(sel)
+            self.clicks.append("panel_show_more")
+            self.expanded = True
+            return
         name = NAME.get(sel)
         if name is None or (name in ("date_chip", "remote_chip", "location_input") and not self.visible(sel)) \
                 or (name == "try_again" and not self.error) or name == "modal_close":   # Escape closed it
             raise FakeTimeout(sel)
         if name in self.covered:                 # another element would receive the click
             self.clicks.append(f"{name}:covered")
+            self.cover_hit = True
             raise FakeTimeout(sel)
         self.clicks.append(name)
         if name == "search_button":
@@ -216,7 +255,15 @@ class Tab:
     def content(self):
         if self.error:
             return ERROR
-        return listing(self.by_loc[self.loc][:self.shown])
+        html = listing(self.by_loc[self.loc][:self.shown])
+        if self.panel and self.selected:
+            text = self.panel_texts.get(self.selected, f"Panel description for job {self.selected}. Python and Go.")
+            more = " Full details." if self.expanded else ""
+            panel = (f'<section data-test="job-panel"><div data-test="detailSalary">$100K - $120K (Employer provided)'
+                     f'</div><span data-test="detailRating">4.2</span><div data-test="jobDescriptionContent">{text}'
+                     f'{more}</div><button data-test="show-more-cta">Show more</button></section>')
+            html = html.replace("</body>", panel + "</body>")
+        return html
 
     def title(self):
         if self.cf and self.cf_polls is not None:
@@ -291,6 +338,11 @@ def ids(a, b, loc="Vancouver, BC"):
     return [card(str(i), loc) for i in range(a, b)]
 
 
+def ui(tab):
+    """The tab's clicks on search controls (the card clicks and "Show more" of the panel reads left out)."""
+    return [c for c in tab.clicks if c not in ("card", "panel_show_more")]
+
+
 def saved(conn):
     return {r["source_job_id"]: dict(r) for r in conn.execute("SELECT * FROM posts WHERE source = 'glassdoor'")}
 
@@ -333,7 +385,7 @@ def test_location_set_through_the_form_then_verified(conn, steps):
     sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, WA (US)", "Vancouver, BC (Canada)"])
     t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=2))
     assert len(sp.visited) == 1                                         # one navigation: the keyword URL
-    assert sp.clicks == ["location_input", "suggestion", "search_button"]
+    assert ui(sp) == ["location_input", "suggestion", "search_button"]
     assert sp.picked == "Vancouver, BC (Canada)"
     assert set(saved(conn)) == {"100", "101"} and "not verified" not in t.result()["notes"]
     assert ("location_typed", {"text": "Vancouver, BC", "options": sp.options, "picked": sp.picked}) in steps
@@ -449,7 +501,7 @@ def test_error_state_on_opening_goes_through_the_same_retry(conn):
     sp = Tab({None: ids(100, 102)}, error_on_open=True, try_again_ok=[True])
     sp.goto = (lambda real: lambda url, **kw: (real(url, **kw), setattr(sp, "error", True))[0])(sp.goto)
     t = run(sp, JobTab(), conn, f=F())
-    assert sp.clicks == ["try_again"] and t.kept == 2
+    assert ui(sp) == ["try_again"] and t.kept == 2
 
 
 @pytest.fixture
@@ -534,7 +586,8 @@ def test_walled_job_page_retried_once_then_page_saved_and_run_stops(conn):
     got = saved(conn)
     assert set(got) == {"100", "101", "102"} and got["100"]["description_text"].startswith("Build")
     assert got["101"]["description_text"] is None and got["102"]["description_text"] is None
-    assert len(dp.visited) == 2 and len(dp.tabs) == 2 and not sp.clicks   # job 102 never requested, no paging
+    assert len(dp.visited) == 2 and len(dp.tabs) == 2 and "load_more" not in sp.clicks   # job 102 never requested
+    assert sp.card_clicks == ["100", "101"]                       # no panel read for job 102 either
 
 
 def test_job_seen_in_an_earlier_search_gets_no_second_job_page(conn):
@@ -564,13 +617,13 @@ def test_suggestion_further_down_gets_more_arrows(conn):
 def test_enter_on_the_suggestion_that_searches_needs_no_button(conn):
     sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, BC (Canada)"], enter_submits=True)
     run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=1))
-    assert sp.clicks == ["location_input", "suggestion"]
+    assert ui(sp) == ["location_input", "suggestion"]
 
 
 def test_covered_search_button_clears_overlays_and_retries(conn):
     sp = Tab({None: TORONTO, "Vancouver, BC": VAN}, options=["Vancouver, BC"], covered={"search_button"})
     t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC", max_results=1))
-    assert sp.clicks[-2:] == ["search_button:covered", "search_button"] and sp.escapes == 1
+    assert sp.clicks[2:4] == ["search_button:covered", "search_button"] and sp.escapes >= 1
     assert "not verified" not in t.result()["notes"]
 
 
@@ -634,6 +687,89 @@ def test_cards_get_posted_at(conn):
     run(sp, JobTab(), conn, f=F())
     got = saved(conn)
     assert got["100"]["posted_at"] is not None and got["101"]["posted_at"] is None
+
+
+# --- side panel (owner's call 2026-12-13: read descriptions without a job page per post) -------------
+
+def test_panel_gives_descriptions_without_job_pages(conn):
+    sp = Tab({None: ids(100, 102)}, panel=True)
+    dp = JobTab()
+    t = run(sp, dp, conn, f=F())
+    got = saved(conn)
+    assert not dp.visited and sp.card_clicks == ["100", "101"]
+    assert got["100"]["description_text"] == "Panel description for job 100. Python and Go. Full details."
+    assert got["101"]["description_text"].startswith("Panel description for job 101")   # not 100's text
+    assert sp.clicks.count("panel_show_more") == 2
+    assert gd._reads(t).note().startswith("descriptions: 2 from the side panel, 0 from job pages, 0 missing")
+
+
+def test_panel_pay_and_rating_come_from_the_panel(conn):
+    sp = Tab({None: ids(100, 101)}, panel=True)
+    run(sp, JobTab(), conn, f=F())
+    p = saved(conn)["100"]
+    assert (p["comp_min"], p["comp_max"]) == (100000, 120000) and '"company_rating": 4.2' in p["extra"]
+
+
+def test_preselected_panel_is_not_claimed_by_a_later_card(conn):
+    """Card 100 is preselected; if the click on 101 doesn't change the panel, 101 must not get 100's text."""
+    sp = Tab({None: ids(100, 102)}, panel=True, panel_stale={"101"})
+    dp = JobTab()
+    t = run(sp, dp, conn, f=F())
+    got = saved(conn)
+    assert got["100"]["description_text"].startswith("Panel description for job 100")
+    assert got["101"]["description_text"].startswith("Build")             # from its job page
+    assert len(dp.visited) == 1 and "jl=101" in dp.visited[0]
+    assert "1 from the side panel, 1 from job pages" in gd._reads(t).note()
+
+
+def test_panel_given_up_after_three_failures_with_none_read(conn):
+    sp = Tab({None: ids(100, 105)}, per_page=5)                         # no panel at all
+    dp = JobTab()
+    t = run(sp, dp, conn, f=F())
+    assert len(sp.card_clicks) == 3 and len(dp.visited) == 5
+    assert "0 from the side panel, 5 from job pages" in gd._reads(t).note()
+
+
+def test_card_click_that_navigates_goes_back_and_uses_the_job_page(conn):
+    sp = Tab({None: ids(100, 101)}, panel=True, navigate_ids={"100"})
+    dp = JobTab()
+    run(sp, dp, conn, f=F())
+    assert sp.url == CANADA and len(dp.visited) == 1 and saved(conn)["100"]["description_text"].startswith("Build")
+
+
+def test_closed_job_in_the_panel_is_skipped(conn):
+    sp = Tab({None: ids(100, 102)}, panel=True, panel_texts={"101": "This job is no longer available."})
+    t = run(sp, JobTab(), conn, f=F())
+    assert set(saved(conn)) == {"100"} and "closed jobs skipped" in t.result()["notes"]
+
+
+def test_hidden_cards_are_skipped_and_counted(conn, steps):
+    sp = Tab({None: ids(100, 103)}, per_page=3, panel=True, hidden_ids={"101"})
+    t = run(sp, JobTab(), conn, f=F())
+    assert set(saved(conn)) == {"100", "102"} and "101" not in sp.card_clicks and t.fetched == 2
+    assert "1 hidden cards skipped" in gd._reads(t).note()
+    assert ("hidden_cards", {"page": 1, "count": 1, "ids": ["101"]}) in steps
+
+
+def test_cards_missing_from_the_visibility_reading_are_kept(conn):
+    sp = Tab({None: ids(100, 102)}, panel=True, vis={"999": ""})
+    run(sp, JobTab(), conn, f=F())
+    assert set(saved(conn)) == {"100", "101"}
+
+
+def test_parse_panel_ignores_card_pay_and_rating():
+    html = ('<html><body><ul><li data-test="jobListing"><a href="/job-listing/x.htm?jl=1">T</a>'
+            '<div data-test="detailSalary">$1K</div><span data-test="rating-info">1.0</span></li></ul>'
+            '<section><div data-test="jobDescriptionContent">Write Go.</div></section></body></html>')
+    p = gd.parse_panel(html)
+    assert p["raw_text"] == "Write Go." and p["salary_min"] is None and p["company_rating"] is None
+    assert gd.parse_panel(listing(VAN)) is None
+
+
+def test_fetch_notes_count_panel_and_job_page_reads(conn):
+    t = br.Tally(conn, "glassdoor")
+    gd._reads(t).via.update(panel=7, job_page=2, none=1)
+    assert gd._reads(t).note() == "descriptions: 7 from the side panel, 2 from job pages, 1 missing; 0 hidden cards skipped"
 
 
 def test_no_user_agent_override():

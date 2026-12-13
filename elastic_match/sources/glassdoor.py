@@ -24,9 +24,16 @@ current URL once in a fresh tab (LinkedIn's retry); still failing, the run stops
 already saved. This is the owner's LinkedIn exception to "never retry harder" (2026-12-12), applied here
 at the owner's request (2026-12-13). A Cloudflare check: see below.
 
-Each kept card's job page is opened in a second tab (2.5 s apart plus up to 1 s of jitter) for the
-description, pay range and company rating; a closed or removed job is skipped. A job given a description
-earlier in the run gets no second job page (shared Tally).
+Descriptions come from the results page's side panel (owner's call, 2026-12-13, after the 10th job page
+of a small probe drew Glassdoor's 429 "unusually high number of requests" page): each kept card is clicked
+(2.5 s apart plus up to 1 s of jitter), the panel is read once it shows that job (its description differs
+from what it showed before the click; Glassdoor preselects the first card, which counts as shown), "Show
+more" is expanded, and the description, pay and rating are read from the panel. Only if the panel read
+fails is the job's own page opened in a second tab (on the results page's host), and after PANEL_GIVE_UP
+panel failures in a run with none read, cards go straight to the job page (as Indeed). The notes count
+descriptions from the panel, from job pages, and missing. Cards the page hides (decoys, as Indeed found)
+are skipped (VISIBILITY_JS) and counted. A closed or removed job is skipped. A job given a description
+earlier in the run gets no second read (shared Tally).
 
 Blocks, as LinkedIn after its probe (2026-12-13): the status code isn't the verdict, the content is. A
 results or job page served with 403/429 but carrying its content (listings / a description element) is
@@ -69,6 +76,19 @@ CLICK_TIMEOUT = 2_000
 TYPE_DELAY = 80          # ms per character typed into the location box
 SUGGEST_WAIT = 3_000     # ms to wait for the location suggestions
 SETTLE_S = 10.0          # how long a click gets to show more cards, an error state or a new page
+PANEL_WAIT = 8.0         # s for the side panel to show the clicked job
+PANEL_GIVE_UP = 3        # panel failures in a run (none read yet) before cards go straight to the job page
+CARD = '[data-test="jobListing"], li[data-jobid]'
+# One card, by job ID: data-jobid if it is the jl= ID, else the card holding a link with jl={id}.
+CARD_BY_ID = ('[data-test="jobListing"][data-jobid="{id}"], li[data-jobid="{id}"], '
+              '[data-test="jobListing"]:has(a[href*="jl={id}"]), li[data-jobid]:has(a[href*="jl={id}"])')
+# The side panel's description, tried in order (data-test / ids only; the probe logs the panel's
+# [data-test] elements for the first cards to pin these down).
+PANEL_DESCRIPTION = ('[data-test="jobDescriptionContent"]', '[data-test="job-description"]',
+                     '[data-test="jobDescriptionText"]', '#JobDescriptionContainer', '[data-test="description"]')
+PANEL_PAY = ('[data-test="pay-range"]', '[data-test="detailSalary"]', '[data-test="salary-estimate"]',
+             '[data-test="salaryEstimate"]')
+PANEL_RATING = ('[data-test="rating-info"]', '[data-test="detailRating"]', '[data-test="rating"]')
 # No user-agent override: a hard-coded one went stale (Chrome 131/124 claimed while Chromium 160 ran,
 # so the UA disagreed with the browser's own client hints). The visible Chromium sends its own, consistent UA.
 UA = None
@@ -82,6 +102,7 @@ SELECTORS = {
     "search_button": '[data-test="search-button"]',
     "load_more": '[data-test="load-more"]',
     "try_again": 'button:has-text("Try again")',
+    "panel_show_more": '[data-test="show-more-cta"]',
     "date_chip": 'button:has-text("Date posted"):visible',
     "remote_chip": 'button:has-text("Remote only"):visible',
     # overlays seen covering the page: the "Never Miss an Opportunity" job-alert modal, header dropdowns
@@ -786,6 +807,158 @@ def _open_search(sp, term: str, f: br.Filters, t: br.Tally) -> tuple[str | None,
     return html, remote
 
 
+# --- the description: the side panel first, the job page if the panel read fails -----------------
+
+def parse_panel(html: str) -> dict | None:
+    """The side panel of a results page: description (first PANEL_DESCRIPTION match with text), and pay and
+    rating from the panel's own box (the description's highest ancestor that holds no card, so a card's pay
+    or rating is never taken). None if there is no description."""
+    s = br.soup(html)
+    desc = None
+    for sel in PANEL_DESCRIPTION:
+        el = s.select_one(sel)
+        if el is not None and el.find_parent(attrs={"data-test": "jobListing"}) is None and br.text_of(el):
+            desc = el
+            break
+    if desc is None:
+        return None
+    box = desc
+    for anc in desc.parents:
+        if anc.name in ("body", "html", "[document]") or anc.select_one(CARD) is not None:
+            break
+        box = anc
+
+    def first(sels):
+        for sel in sels:
+            el = box.select_one(sel)
+            if el is not None and el.get_text(strip=True):
+                return el.get_text().strip()
+        return ""
+    text = br.text_of(desc)
+    pay = first(PANEL_PAY)
+    lo, hi = parse_salary(pay)
+    unavailable = any(p.search(text) for p in UNAVAILABLE)
+    return {"text": text, "raw_text": None if unavailable else text, "salary_min": lo, "salary_max": hi,
+            "salary_text": pay, "company_rating": parse_rating(first(PANEL_RATING)),
+            "job_unavailable": unavailable, "has_description": True}
+
+
+class _Reads:
+    """How descriptions were read in one run, and the panel texts already attributed to a job."""
+
+    def __init__(self):
+        self.via = {"panel": 0, "job_page": 0, "none": 0}
+        self.misses = 0      # panel reads that failed
+        self.hidden = 0      # hidden cards skipped
+        self.seen_texts: set[str] = set()
+
+    def use_panel(self) -> bool:
+        return not (self.misses >= PANEL_GIVE_UP and self.via["panel"] == 0)
+
+    def note(self) -> str:
+        v = self.via
+        return (f"descriptions: {v['panel']} from the side panel, {v['job_page']} from job pages, {v['none']} missing; "
+                f"{self.hidden} hidden cards skipped")
+
+
+def _reads(t: br.Tally) -> _Reads:
+    return t.__dict__.setdefault("gd_reads", _Reads())
+
+
+def _panel_text(page) -> str:
+    p = parse_panel(page.content())
+    return p["text"] if p else ""
+
+
+def _read_panel(sp, jid: str, preselected: bool, rd: _Reads, t: br.Tally) -> tuple[dict | None, str]:
+    """Click the card and read the side panel once it shows this job: its description must differ from the
+    one shown before the click, unless the card is the one Glassdoor preselected (the first card of the
+    search, whose panel text no other job has claimed). Then "Show more" (2 s) and read again.
+    Returns (panel dict or None, outcome); the outcome is for the probe."""
+    before = _panel_text(sp)
+    shown = preselected and bool(before) and before not in rd.seen_texts
+    try:
+        sp.keyboard.press("Escape")   # a dropdown or modal over the cards would take the click
+        sp.locator(CARD_BY_ID.format(id=jid)).first.click(timeout=CLICK_TIMEOUT)
+    except Exception as e:  # noqa: BLE001
+        return None, f"click_failed: {type(e).__name__}"
+    _ui(t, "card")
+    end = time.monotonic() + PANEL_WAIT
+    while True:
+        sp.wait_for_timeout(250)
+        if "/job-listing/" in urlsplit(sp.url or "").path:   # the click opened the job page in this tab
+            try:
+                sp.go_back(wait_until="load", timeout=30_000)
+            except Exception:  # noqa: BLE001
+                pass
+            return None, "navigated"
+        txt = _panel_text(sp)
+        if txt and (txt != before or shown):
+            break
+        if time.monotonic() >= end:
+            return None, "stale" if txt else "empty"
+    rd.seen_texts.add(txt)
+    try:
+        sp.locator(SELECTORS["panel_show_more"]).first.click(timeout=CLICK_TIMEOUT)
+        _ui(t, "panel_show_more")
+        sp.wait_for_timeout(300)
+    except Exception:  # noqa: BLE001 - a short description has no "Show more"
+        pass
+    p = parse_panel(sp.content())
+    if p is None:
+        return None, "lost_after_show_more"
+    rd.seen_texts.add(p["text"])
+    return p, "ok"
+
+
+# --- hidden (decoy) cards, as Indeed -----------------------------------------------------------------
+# Indeed's results carried cards a person never sees; reading one drew a Cloudflare 403. Each Glassdoor
+# card's visibility is read from the live page; a card it reports hidden is not counted, stored or clicked.
+# A card the script can't find (its ID read differently) is kept: unverified markup must not hide jobs.
+VISIBILITY_JS = """() => {
+  const out = {};
+  for (const card of document.querySelectorAll('[data-test="jobListing"], li[data-jobid]')) {
+    const a = card.querySelector('a[href*="jl="], a[href*="jobListingId="]');
+    const m = a && (a.getAttribute('href') || '').match(/(?:jl|jobListingId)=(\\d+)/);
+    const id = m ? m[1] : card.getAttribute('data-jobid');
+    if (!id) continue;
+    let why = '';
+    for (let e = card; e && !why; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none') why = 'display:none';
+      else if (s.visibility === 'hidden' || s.visibility === 'collapse') why = 'visibility:hidden';
+      else if (parseFloat(s.opacity) === 0) why = 'opacity:0';
+      else if (e.getAttribute('aria-hidden') === 'true') why = 'aria-hidden';
+    }
+    if (!why && card.checkVisibility && !card.checkVisibility({opacityProperty: true, visibilityProperty: true}))
+      why = 'checkVisibility';
+    if (!why) {
+      const r = card.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) why = 'zero-size';
+      else if (r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0) why = 'off-page';
+    }
+    if (!(id in out) || out[id]) out[id] = why;   // one visible card makes the job visible
+  }
+  return out;
+}"""
+
+
+def _card_visibility(page) -> dict | None:
+    """{job ID: "" if visible, else why it is hidden}; None if it can't be read or found no cards."""
+    try:
+        v = page.evaluate(VISIBILITY_JS)
+    except Exception:  # noqa: BLE001 - fakes, or a page mid-navigation
+        return None
+    return v if isinstance(v, dict) and v else None
+
+
+def visible_cards(cards: list[dict], vis: dict | None) -> tuple[list[dict], list[dict]]:
+    """(visible, hidden): hidden only when the page says why; a card missing from the reading is kept."""
+    if vis is None:
+        return cards, []
+    return ([c for c in cards if vis.get(c["jid"], "") == ""], [c for c in cards if vis.get(c["jid"], "") != ""])
+
+
 def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, signed_in: bool) -> None:
     html, remote = _open_search(sp, term, f, t)
     if html is None:
@@ -794,6 +967,7 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
     reported = 0
     seen: set[str] = set()       # job IDs already read in this search, across its pages
     limited: str | None = None   # set when a job page is walled: no more job pages, stop after this page
+    rd = _reads(t)
     for n in range(br.page_limit(f, PAGE_SIZE, MAX_PAGES_SIGNED_IN if signed_in else MAX_PAGES)):
         if n:
             if not _visible(sp, "load_more"):
@@ -806,13 +980,19 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
             _step(sp, "load_more", page=n + 1, outcome=r, cards_before=before)
             html = _recover(sp, t, f"'{term}' page {n + 1}") if r == "error" else sp.content()
         cards = []
-        for raw in extract_cards(html):
+        page_cards = extract_cards(html)
+        first_id = (job_id(clean_job_url(page_cards[0]["href"])) if page_cards and page_cards[0]["href"] else None)
+        for raw in page_cards:
             jid = job_id(clean_job_url(raw["href"])) if raw["href"] else None
             if jid is not None and jid in seen:
                 continue   # read on an earlier page (or twice on this one)
             if jid is not None:
                 seen.add(jid)
-            cards.append(raw)
+            cards.append({**raw, "jid": jid})
+        cards, hidden = visible_cards(cards, _card_visibility(sp))
+        if hidden:
+            rd.hidden += len(hidden)
+            _step(sp, "hidden_cards", page=n + 1, count=len(hidden), ids=[c["jid"] for c in hidden][:10])
         _step(sp, "page", page=n + 1, new_cards=len(cards),
               cards=[{"location": (c["location"] or "")[:50], "posted": c["posted_text"][:20]} for c in cards])
         if not cards:
@@ -836,17 +1016,31 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
             sal_text, rating = raw["salary_text"], parse_rating(raw["rating_text"])
             text = None
             if limited is None and not t.has_description(jid):
-                try:
-                    d = _detail(dp, href, sp.url)
-                except Blocked as e:
-                    # walled job page (after the one retry) or a check not cleared: no more job pages; the
-                    # rest of this results page is saved from the cards alone, then the run stops.
-                    limited, d = str(e), None
-                except Exception:  # noqa: BLE001 - careerindex: a failed detail keeps the card data
-                    d = None
+                d = None
+                if rd.use_panel():
+                    time.sleep(DELAY + random.random() * JITTER)
+                    try:
+                        d, how = _read_panel(sp, jid, n == 0 and jid == first_id, rd, t)
+                    except Exception as e:  # noqa: BLE001
+                        d, how = None, f"error: {type(e).__name__}"
+                    _step(sp, "panel", jid=jid, outcome=how)
+                    if d is not None:
+                        rd.via["panel"] += 1
+                    else:
+                        rd.misses += 1
+                if d is None:   # the job's own page, in the second tab
+                    time.sleep(DELAY + random.random() * JITTER)
+                    try:
+                        d = _detail(dp, href, sp.url)
+                    except Blocked as e:
+                        # walled job page (after the one retry) or a check not cleared: no more job pages;
+                        # the rest of this results page is saved from the cards alone, then the run stops.
+                        limited, d = str(e), None
+                    except Exception:  # noqa: BLE001 - careerindex: a failed detail keeps the card data
+                        d = None
+                    rd.via["job_page" if d and (d["raw_text"] or d["job_unavailable"]) else "none"] += 1
                 if d and d["job_unavailable"]:
                     t.notes.append("closed jobs skipped")
-                    time.sleep(DELAY + random.random() * JITTER)
                     continue
                 if d:
                     text = d["raw_text"]
@@ -854,8 +1048,6 @@ def _search(sp, dp, term: str, f: br.Filters, profile, t: br.Tally, run_id, sign
                         lo, hi, sal_text = d["salary_min"], d["salary_max"], d["salary_text"]
                     if d["company_rating"] is not None:
                         rating = d["company_rating"]
-                if limited is None:
-                    time.sleep(DELAY + random.random() * JITTER)
             comp = _comp(sal_text, lo, hi)
             extra = {"locations": [raw["location"]] if raw["location"] else [], **comp.pop("_extra", {}),
                      **ci.hints(raw["title"], text, yoe_text=text or raw["title"])}
@@ -892,6 +1084,7 @@ def fetch(profile, since, *, conn, run_id) -> dict:
         except Blocked as e:
             conn.commit()
             clicks = ui_note(t)
-            raise Blocked(f"{e}; {t.kept} posts kept and saved before stopping" + (f"; {clicks}" if clicks else "")) from e
-    t.notes.append(ui_note(t))
+            raise Blocked(f"{e}; {t.kept} posts kept and saved before stopping; {_reads(t).note()}"
+                          + (f"; {clicks}" if clicks else "")) from e
+    t.notes += [_reads(t).note(), ui_note(t)]
     return t.result(f"{len(plan)} searches, {'signed in' if s.signed_in else 'signed out'}")
