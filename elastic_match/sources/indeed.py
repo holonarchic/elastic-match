@@ -19,12 +19,14 @@ Blocks, as for LinkedIn: a page served with 403/429 whose content is present is 
 content gets one retry in a fresh tab after RETRY_WAIT s (the owner's call, 2026-12-12, an exception to
 "never retry harder"); walled again, the run stops. A walled job page stops further description requests:
 the rest of that results page is saved from the card alone, then the run stops with Blocked (posts
-already saved stay saved). A security check or sign-in wall on a results page pauses the run for the
-owner, then Blocked.
+already saved stay saved). A security check (results or job page) is not the owner's to clear (owner's
+call, 2026-12-13): it gets up to [browser] challenge_wait_s to clear on its own, then the same one
+fresh-tab retry, then Blocked. A sign-in wall on a results page pauses the run for the owner, then Blocked.
 """
 from __future__ import annotations
 
 import re
+import sys
 import time
 from urllib.parse import urlencode
 
@@ -232,6 +234,23 @@ def _challenged(page) -> bool:
     return is_challenge(page.title(), page.content())
 
 
+def _check_clears(page, what: str) -> bool:
+    """A security check (Cloudflare) is left to clear on its own: poll up to [browser] challenge_wait_s.
+    The owner doesn't clear checks (owner's call, 2026-12-13), so nothing here asks them to."""
+    limit = float(br.settings()["challenge_wait_s"])
+    print(f"[{SOURCE}] security check on {what}: waiting up to {int(limit)} s for it to clear on its own",
+          file=sys.stderr, flush=True)
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        time.sleep(br.POLL)
+        try:
+            if not _challenged(page):
+                return True
+        except Exception:  # noqa: BLE001 - the page is mid-navigation (the check reloading to the target)
+            continue
+    return False
+
+
 def _close(tab) -> None:
     try:
         tab.close()
@@ -320,21 +339,26 @@ def _read_job_page(page) -> str | None:
 
 
 def _job_page(dp, url: str) -> str | None:
-    """The viewjob page in the detail tab. A 403/429 whose description is there is read; with no
-    description it gets one retry in a fresh tab, then Blocked. A sign-in wall or security check on a
-    200 page is Blocked too (no more description requests). A 200 page with no description -> None."""
+    """The viewjob page in the detail tab. A 403/429 whose description is there is read. A security check
+    gets up to challenge_wait_s to clear on its own. A check that stays, or a 403/429 with no description,
+    gets one retry in a fresh tab after RETRY_WAIT s, then Blocked. A sign-in wall on a 200 page is
+    Blocked (no more description requests). A 200 page with no description (an expired job) -> None."""
+    host = url.split("/")[2]
     status_block = None
     try:
         br.goto(dp, url)
     except Blocked as e:
         status_block = e
-    raw = _read_job_page(dp)
-    if raw:
-        return raw
-    if status_block is None:
-        if _walled(dp) or _challenged(dp):
-            raise Blocked(f"sign-in wall or security check on {url.split('/')[2]}")
-        return None
+    if _challenged(dp) and not _check_clears(dp, f"a job page on {host}"):
+        status_block = Blocked(f"security check on {host} still there after the wait and one retry")
+    else:
+        raw = _read_job_page(dp)
+        if raw:
+            return raw
+        if status_block is None:
+            if _walled(dp):
+                raise Blocked(f"sign-in wall on {host}")
+            return None
     tab = _fresh_tab(dp, url)
     if tab is not None:
         try:
@@ -450,12 +474,10 @@ def _results_page(sp, url: str, n: int, t: br.Tally):
         return None
 
     status_block = go()
-    if _challenged(sp):
-        if not br.wait_for_owner(sp, _challenged, SOURCE, f"security check on results page {n}"):
-            raise Blocked("security check not cleared")
-        status_block = go()
-        if _challenged(sp):
-            raise Blocked("security check still there after the owner's turn")
+    if _challenged(sp) and not _check_clears(sp, f"results page {n}"):
+        # a check that stays: the same bounded retry as a walled page (owner's call, 2026-12-13)
+        return _retry_results(sp, url, t, Blocked(f"security check on results page {n} still there after "
+                                                  "the wait and one retry"))
     if _walled(sp):
         if not br.wait_for_owner(sp, _walled, SOURCE, f"sign-in wall on results page {n}"):
             raise Blocked("sign-in wall not cleared")
@@ -468,7 +490,14 @@ def _results_page(sp, url: str, n: int, t: br.Tally):
     except PWTimeout:
         if status_block is None:
             return None, None
-    tab = _fresh_tab(sp, url, wait_until="load")   # a 403/429 with no results behind it: one retry, then stop
+    return _retry_results(sp, url, t, status_block)   # a 403/429 with no results behind it
+
+
+def _retry_results(sp, url: str, t: br.Tally, block: Blocked):
+    """One retry of a walled results page in a fresh tab after RETRY_WAIT s; results there -> (tab, html),
+    otherwise `block` is raised."""
+    from playwright.sync_api import TimeoutError as PWTimeout
+    tab = _fresh_tab(sp, url, wait_until="load")
     if tab is not None:
         try:
             tab.wait_for_selector(SELECTORS["any_job_key"], timeout=15_000)
@@ -476,7 +505,7 @@ def _results_page(sp, url: str, n: int, t: br.Tally):
             return tab, tab.content()
         except PWTimeout:
             _close(tab)
-    raise status_block
+    raise block
 
 
 def _search(sp, term: str, f: br.Filters, profile, t: br.Tally, run_id, signed_in: bool,

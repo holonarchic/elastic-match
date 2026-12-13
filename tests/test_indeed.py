@@ -152,7 +152,8 @@ class Page:
         self.closed = True
 
     def content(self):
-        return next((v for k, v in self.routes.items() if k in self.url), "<html></html>")
+        v = next((v for k, v in self.routes.items() if k in self.url), "<html></html>")
+        return v() if callable(v) else v
 
     def title(self):
         return "Jobs"
@@ -298,12 +299,68 @@ def test_walled_results_page_read_on_retry_is_clicked_in_the_retry_tab(conn):
     assert "fresh tab" in t.result()["notes"]
 
 
-def test_security_check_on_results_that_stays_is_blocked(conn, monkeypatch):
-    monkeypatch.setattr(br, "wait_for_owner", lambda *a, **k: False)
-    sp = Page({"start=0": '<html><body><form id="challenge-form"></form></body></html>'}, statuses={"start=0": 403})
-    with pytest.raises(Blocked, match="security check"):
+# --- security checks: not the owner's to clear (owner's call, 2026-12-13) ------------------------------
+
+CHECK = '<html><body><form id="challenge-form"></form></body></html>'
+
+
+@pytest.fixture
+def check_wait(monkeypatch):
+    """Set challenge_wait_s; the owner is never asked."""
+    def set_wait(s):
+        base = br.settings()
+        monkeypatch.setattr(br, "settings", lambda: base | {"challenge_wait_s": s})
+    monkeypatch.setattr(br, "wait_for_owner", lambda *a, **k: pytest.fail("the owner was asked to clear a check"))
+    return set_wait
+
+
+def clears_after(n, then):
+    """Content that is a security check for the first n reads, then `then`."""
+    calls = []
+    return lambda: CHECK if len(calls.append(1) or calls) <= n else then
+
+
+def test_results_check_that_clears_on_its_own_is_read(conn, check_wait):
+    check_wait(5)
+    sp = Page({"start=0": clears_after(3, results(card("a1")))}, statuses={"start=0": 403}, panel={"a1": "Build"})
+    t = search(conn, sp)
+    assert t.kept == 1 and len(sp.visited) == 1 and sp.tabs == [] and sp.clicks == ["a1"]
+
+
+def test_results_check_that_stays_gets_one_fresh_tab_retry(conn, check_wait):
+    check_wait(0)
+    sp = Page({}, panel={"a1": "Build"})
+    sp.routes["start=0"] = lambda: CHECK if not sp.tabs else results(card("a1"))
+    t = search(conn, sp)
+    assert len(sp.tabs) == 1 and sp.tabs[0].clicks == ["a1"] and t.kept == 1
+    assert "fresh tab" in t.result()["notes"]
+
+
+def test_results_check_that_stays_after_the_retry_is_blocked(conn, check_wait):
+    check_wait(0)
+    sp = Page({"start=0": CHECK}, statuses={"start=0": 403})
+    with pytest.raises(Blocked, match="security check on results page 0"):
         search(conn, sp)
-    assert len(sp.visited) == 1 and sp.tabs == []
+    assert len(sp.visited) == 1 and [len(t.visited) for t in sp.tabs] == [1]   # one retry, no more
+    assert posts(conn) == {}
+
+
+def test_job_page_check_that_clears_on_its_own_is_read(conn, check_wait):
+    check_wait(5)
+    sp = Page({"start=0": results(card("a1")), "viewjob": clears_after(2, job_html("After the check"))},
+              statuses={"viewjob": 403})
+    search(conn, sp)
+    assert posts(conn)["a1"]["description_text"] == "After the check" and len(sp.job_pages()) == 1
+
+
+def test_job_page_check_that_stays_retries_once_then_stops_keeping_the_cards(conn, check_wait):
+    check_wait(0)
+    sp = Page({"start=0": results(card("a1"), card("a2")), "viewjob": CHECK}, statuses={"viewjob": 403})
+    with pytest.raises(Blocked, match="security check on ca.indeed.com"):
+        search(conn, sp)
+    assert sp.job_pages() == ["https://ca.indeed.com/viewjob?jk=a1"] * 2   # the request and one retry
+    assert sp.clicks == ["a1"] and set(posts(conn)) == {"a1", "a2"}
+    assert all(p["description_text"] is None for p in posts(conn).values())
 
 
 def test_challenge_detection():

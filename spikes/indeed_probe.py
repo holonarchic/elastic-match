@@ -16,7 +16,8 @@ cross-check (each of the 16 hex digits once), plus any patterned key that was vi
 ok / no_link / click_failed / navigated / stale / empty); on an empty panel, the counts of the panel
 selectors, the frames holding #jobDescriptionText, the URL, open tabs, and a screenshot
 (spikes/results/screens/indeed/); every job-page fallback (chars read or error); and a navigation summary.
-Challenge wait 60 s, scratch browser profile and scratch DB (see ported_probe_lib).
+Security-check waits (left to clear on their own; the owner doesn't clear them) are logged in
+`navigations` as check_wait entries. Challenge wait 60 s, scratch browser profile and scratch DB (see ported_probe_lib).
 
 Usage: python spikes/indeed_probe.py [--full]
 Writes spikes/results/indeed_probe.json.
@@ -167,7 +168,27 @@ def visible_cards(cards, vis):
     return shown, hidden
 
 
+_check_clears = indeed._check_clears
+
+
+def check_clears(page, what):
+    """Log each wait for a security check to clear on its own, beside the navigations."""
+    entry = {"check_wait": what, "after_navigations": len(nav)}
+    try:
+        entry["title"] = (page.title() or "")[:80]
+    except Exception:  # noqa: BLE001
+        pass
+    t0 = time.monotonic()
+    entry["cleared"] = ok = _check_clears(page, what)
+    entry["waited_s"] = round(time.monotonic() - t0, 1)
+    if not ok:
+        entry["screenshot"] = lib.shot(page, "check-did-not-clear")
+    nav.append(entry)
+    return ok
+
+
 indeed.extract_cards, indeed._read_panel, indeed._job_page = extract_cards, read_panel, job_page
+indeed._check_clears = check_clears
 indeed.visible_cards = visible_cards
 
 
