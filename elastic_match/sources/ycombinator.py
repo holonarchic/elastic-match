@@ -11,6 +11,14 @@ them with plurals singularized and MTS spelled out (`match_text`); the stored ti
 passes the profile get their job page's text, which also stands in for the location: these posts carry
 no location field, so the location rule is read against the page text (loose; the hard filter and the
 ranker read the post again).
+
+Decision 7 (owner-confirmed 2026-12-13): both. A role-passing post whose URL is a board of an ATS the
+pipeline already fetches (`registry.board_of`, an ATS source with status "passed") is not read here: its
+board goes to the `boards` registry (discovery) and the post is not stored, because that board's own
+source fetches it with structured locations (Ashby and Dover pages are built by JavaScript, so reading
+them here sees only the title). ycombinator.com and company-site posts are used directly. A post whose
+page gave under SHORT_PAGE characters and matched no location rule is counted as `blind_location`
+(still dropped: with no place, normalize would drop it anyway).
 """
 from __future__ import annotations
 
@@ -20,6 +28,7 @@ from datetime import datetime, timezone
 
 import requests
 
+from elastic_match import registry
 from elastic_match.sources import Blocked, SchemaChanged
 from elastic_match.sources import _browser as br
 from elastic_match.sources import _careerindex as ci
@@ -37,6 +46,7 @@ PLURAL_ROLE_RE = re.compile(r"\b(engineer|developer|programmer|scientist|researc
 MTS_RE = re.compile(r"\bMTS\b")
 LEAD_RE = re.compile(r"^(?:[–—:-]\s*)*(?:(?:an?|for)\s+)?", re.I)
 YC_JOB_RE = re.compile(r"ycombinator\.com/companies/[^/]+/jobs/[A-Za-z0-9]+-(.+)$")
+SHORT_PAGE = 500   # page text shorter than this is a JavaScript shell or a stub: its location is unknown
 RECENCY_S = {"day": 86400, "week": 604800, "month": 2592000}
 
 
@@ -71,6 +81,13 @@ def match_text(title: str) -> str:
     return MTS_RE.sub("member of technical staff", PLURAL_ROLE_RE.sub(r"\1", title))
 
 
+def routed_ats() -> set[str]:
+    """ATSs whose boards the pipeline fetches itself: a passed source with a fetcher, and a registry pattern."""
+    from elastic_match.fetch import has_fetcher, registry as sources_registry
+    return {name for name, meta in sources_registry().items() if isinstance(meta, dict)
+            and meta.get("status") == "passed" and has_fetcher(name) and name in registry.BOARD}
+
+
 def page_text(html: str) -> str | None:
     s = br.soup(html)
     for el in s(["script", "style", "nav", "header", "footer"]):
@@ -101,6 +118,8 @@ def fetch(profile, since, *, conn, run_id, session_factory=requests.Session) -> 
     t = br.Tally(conn, SOURCE)
     http = session_factory()
     seen: set[str] = set()
+    route = routed_ats()
+    routed = new_boards = blind = 0
     page = 0
     while page < MAX_PAGES and t.fetched < cap:
         # Always PAGE_SIZE: Algolia pages are offsets of hitsPerPage, so changing it mid-walk skips or repeats hits.
@@ -132,13 +151,22 @@ def fetch(profile, since, *, conn, run_id, session_factory=requests.Session) -> 
             if not profile.match_title(role_text):
                 t.role += 1
                 continue
+            board = registry.board_of(hit.get("url"))
+            if board and board[0] in route:   # discovery: the board's own source fetches this post
+                new_boards += registry.upsert_board(conn, *board, company=parsed["company"], source=SOURCE)
+                conn.commit()
+                routed += 1
+                continue
             raw = None
             if hit.get("url"):
                 time.sleep(DELAY)
                 raw = _job_text(http, hit["url"])
+            short = len(raw or "") < SHORT_PAGE
             raw = raw or title
             m = profile.include(role_text, raw)
             if not m.keep:
+                if m.reason == "location" and m.scope == "none" and short:
+                    blind += 1
                 t.drop(m)
                 continue
             combined = f"{title} {raw}"
@@ -150,4 +178,9 @@ def fetch(profile, since, *, conn, run_id, session_factory=requests.Session) -> 
     else:
         if page >= MAX_PAGES:
             t.notes.append(f"stopped at the {MAX_PAGES}-page cap; older stories may be unread")
-    return t.result(f"{page} Algolia pages")
+    if routed:
+        t.notes.append(f"{routed} routed to the board registry ({new_boards} new boards)")
+    if blind:
+        t.notes.append(f"{blind} dropped with location unknown (page under {SHORT_PAGE} chars)")
+    return t.result(f"{page} Algolia pages") | {"routed_to_registry": routed, "new_boards": new_boards,
+                                                 "blind_location": blind}

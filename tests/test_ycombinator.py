@@ -151,3 +151,71 @@ def test_plural_headline_is_kept_with_its_title_unchanged(conn):
     assert (out["fetched"], out["kept"]) == (1, 1)
     row = conn.execute("SELECT title, scope FROM posts WHERE source = 'ycombinator'").fetchone()
     assert (row["title"], row["scope"]) == ("Backend Engineers", "vancouver")
+
+
+# --- decision 7: ATS-hosted posts go to the board registry ------------------------------------------
+
+def test_ats_post_is_routed_to_the_registry_without_a_job_page(conn):
+    stories = [
+        {"objectID": "1", "title": "Zeit AI (YC S24) is hiring a product engineer (London)",
+         "created_at": "2026-12-08T00:00:00Z", "url": "https://jobs.ashbyhq.com/Zeit-AI/abc-123"},
+        {"objectID": "2", "title": "Weave (YC W25) is hiring ML, AI, product, & design engineers",
+         "created_at": "2026-12-07T00:00:00Z", "url": "https://jobs.ashbyhq.com/weave-os"},
+        {"objectID": "3", "title": "Hazel (YC W24) Is Hiring a Product Designer",   # role fails: not routed
+         "created_at": "2026-12-06T00:00:00Z", "url": "https://jobs.ashbyhq.com/hazel"},
+    ]
+    answer, _ = algolia(stories)
+    requested = []
+
+    class S:
+        def get(self, url, params=None, **kw):
+            if "algolia" in url:
+                return answer(params)
+            requested.append(url)
+            return Resp(200, text="<html><main>x</main></html>")
+    out = yc.fetch(P, "2026-12-01T00:00:00+00:00", conn=conn, run_id="r", session_factory=S)
+    assert requested == []                                   # no job page read for a routed post
+    assert (out["routed_to_registry"], out["new_boards"], out["kept"]) == (2, 2, 0)
+    assert out["dropped"] == {"role": 1, "location": 0}
+    assert "2 routed to the board registry" in out["notes"]
+    boards = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM boards")}
+    assert set(boards) == {"ashby:zeit-ai", "ashby:weave-os"}
+    assert boards["ashby:zeit-ai"]["company"] == "Zeit AI"
+    assert boards["ashby:weave-os"]["discovered_from"] == '["ycombinator"]'
+    assert conn.execute("SELECT count(*) FROM posts").fetchone()[0] == 0   # the board's own source stores it
+
+    # seen again: the board is refreshed, not duplicated
+    out = yc.fetch(P, "2026-12-01T00:00:00+00:00", conn=conn, run_id="r2", session_factory=S)
+    assert (out["routed_to_registry"], out["new_boards"]) == (2, 0)
+    assert conn.execute("SELECT count(*) FROM boards").fetchone()[0] == 2
+
+
+def test_only_fetched_ats_are_routed(conn, monkeypatch):
+    monkeypatch.setattr(yc, "routed_ats", lambda: {"greenhouse"})   # ashby not fetched: read the page directly
+    story = {"objectID": "9", "title": "Acme Is Hiring a Backend Engineer", "created_at": "2026-12-08T00:00:00Z",
+             "url": "https://jobs.ashbyhq.com/acme/1"}
+    answer, _ = algolia([story])
+    out = run(conn, answer, **{"ashbyhq": Resp(200, text="<html><main>Vancouver, BC</main></html>")})
+    assert (out["routed_to_registry"], out["kept"]) == (0, 1)
+    assert conn.execute("SELECT count(*) FROM boards").fetchone()[0] == 0
+
+
+def test_routed_ats_are_passed_board_sources():
+    assert {"ashby", "greenhouse", "lever"} <= yc.routed_ats() <= set(yc.registry.BOARD)
+
+
+def test_short_page_drop_is_counted_as_blind(conn):
+    stories = [
+        {"objectID": "1", "title": "Acme Is Hiring a Backend Engineer", "created_at": "2026-12-08T00:00:00Z",
+         "url": "https://jobs.dover.com/acme/1"},                    # JS shell: location unknown
+        {"objectID": "2", "title": "Beta Is Hiring a Backend Engineer", "created_at": "2026-12-08T00:00:00Z",
+         "url": "https://beta.example/jobs/1"},                       # full page, on-site in SF: a real drop
+        {"objectID": "3", "title": "Gamma Is Hiring a Backend Engineer", "created_at": "2026-12-08T00:00:00Z"},
+    ]
+    answer, _ = algolia(stories)
+    long_sf = "<html><main>" + "San Francisco, CA, US. In person, no remote option. " * 20 + "</main></html>"
+    out = run(conn, answer, **{"dover.com": Resp(200, text="<html><main>Loading</main></html>"),
+                               "beta.example": Resp(200, text=long_sf)})
+    assert out["dropped"] == {"role": 0, "location": 3}
+    assert out["blind_location"] == 2
+    assert "2 dropped with location unknown" in out["notes"]

@@ -7,6 +7,7 @@ Recon: robots.txt on ycombinator.com, and how the job stories split by URL host 
 name an ATS board (board_of) and whether the registry (read-only) already has it.
 The fetcher runs against a scratch DB: 0.2 s between Algolia calls, 3 s between job pages. Its include
 calls are recorded ("filter_saw": title, scope, reason, page-text length) so every drop can be checked.
+Posts on a fetched ATS go to the board registry (decision 7); here that is the scratch DB's boards table.
 
 Usage: python spikes/ycombinator_probe.py
 Writes spikes/results/ycombinator_probe.json.
@@ -90,5 +91,8 @@ def include(title, text):   # record what the location rule read for each post t
 
 p.include = include
 res = lib.run_fetch(ycombinator, p, conn=conn, session=http)
-lib.write(NAME, {"recon": recon, "fetch": res, "filter_saw": filter_saw, "requests": http.summary(),
-                 "measured": lib.measure(conn)})
+# Decision 7 routing writes boards to the scratch DB only (lib.scratch_db), never data/.
+routed = [{"id": r["id"], "company": r["company"], "discovered_from": r["discovered_from"]}
+          for r in conn.execute("SELECT id, company, discovered_from FROM boards")]
+lib.write(NAME, {"recon": recon, "fetch": res, "filter_saw": filter_saw, "routed_boards_scratch_db": routed,
+                 "requests": http.summary(), "measured": lib.measure(conn)})
