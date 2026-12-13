@@ -47,12 +47,14 @@ def parse_first_line(raw: str) -> dict:
 
 
 def parse_relative_time(text: str, now: datetime | None = None) -> str:
-    """HN-style "about 4 hours ago" -> today, "3 days ago" -> 3 days back; unknown text -> today."""
-    s = (text or "").lower().strip()
+    """HN-style "about 4 hours ago" -> today, "3 days ago" -> 3 days back; unknown text -> today.
+    "a day" / "an hour" count as 1, and years count too, so an old post isn't dated today and kept
+    past the cutoff (careerindex knew only digits and minute..month)."""
+    s = re.sub(r"\ban?\s+(?=(minute|hour|day|week|month|year)\b)", "1 ", (text or "").lower().strip())
     for unit in ("minute", "hour"):
         if re.search(rf"(\d+)\s+{unit}", s):
             return ci.today(now)
-    for unit in ("day", "week", "month"):
+    for unit in ("day", "week", "month", "year"):
         m = re.search(rf"(\d+)\s+{unit}", s)
         if m:
             return ci.ago(int(m.group(1)), unit, now)
