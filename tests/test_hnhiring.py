@@ -219,6 +219,7 @@ def browser(monkeypatch):
         def __exit__(self, *exc):
             return False
     monkeypatch.setattr(br, "Session", Sess)
+    monkeypatch.setattr(hnhiring, "RETRY_WAIT", 0)
     return holder
 
 
@@ -244,9 +245,9 @@ def test_browser_shield_that_clears_goes_on(conn, browser):
 
 def test_browser_shield_not_cleared_is_blocked(conn, browser):
     browser["page"] = page = FakePage({"hnhiring.com": SHIELD})
-    with pytest.raises(Blocked, match="Bunny Shield check on the homepage not cleared"):
+    with pytest.raises(Blocked, match="Bunny Shield check on the homepage did not clear"):
         hnhiring.fetch(P, None, conn=conn, run_id="r")
-    assert page.visited == ["https://hnhiring.com"]
+    assert page.visited == ["https://hnhiring.com"]   # no context: the fresh tab couldn't open
 
 
 def test_browser_403_without_shield_is_blocked(conn, browser):
@@ -366,3 +367,46 @@ def test_structure_dump_has_no_usernames_or_emails():
         browser.close()
         pw.stop()
     assert "someuser" not in dump and "@" not in dump and "<user>" in dump and "<email>" in dump
+
+
+# --- Bunny Shield: wait for it to clear on its own, then one fresh-tab retry (owner, 2026-12-13) -------
+
+class TabbedPage(FakePage):
+    """A tab whose context opens `fresh` (another FakePage) once."""
+
+    def __init__(self, routes, fresh=None, **kw):
+        super().__init__(routes, **kw)
+        self.fresh, self.opened, self.closed = fresh, 0, False
+
+    @property
+    def context(self):
+        outer = self
+
+        class Ctx:
+            def new_page(_):
+                outer.opened += 1
+                return outer.fresh
+        return Ctx()
+
+    def close(self):
+        self.closed = True
+
+
+def test_shield_that_stays_gets_one_fresh_tab_then_blocked(conn, browser, monkeypatch):
+    from elastic_match.sources import _browser as br
+    monkeypatch.setattr(br, "wait_for_owner", lambda *a: pytest.fail("the owner is never asked"))
+    fresh = TabbedPage({"hnhiring.com": SHIELD})
+    browser["page"] = page = TabbedPage({"hnhiring.com": SHIELD}, fresh=fresh)
+    with pytest.raises(Blocked, match="did not clear"):
+        hnhiring.fetch(P, None, conn=conn, run_id="r")
+    assert (page.visited, fresh.visited, page.opened, fresh.opened) == (
+        ["https://hnhiring.com"], ["https://hnhiring.com"], 1, 0)   # one retry, never a second
+    assert fresh.closed
+
+
+def test_shield_cleared_in_fresh_tab_goes_on_there(conn, browser):
+    fresh = TabbedPage({"hnhiring.com": (200, "HNHIRING", "", HOME_LINKS),
+                        "/december-2026": (200, "Dec", "", ITEMS)})
+    browser["page"] = page = TabbedPage({"hnhiring.com": SHIELD}, fresh=fresh)
+    assert hnhiring.fetch(P, None, conn=conn, run_id="r")["kept"] == 3
+    assert page.closed and fresh.visited == ["https://hnhiring.com", "https://hnhiring.com/december-2026"]

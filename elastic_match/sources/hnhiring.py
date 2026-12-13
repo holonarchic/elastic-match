@@ -6,8 +6,9 @@ Browser route (2026-12-13): plain HTTP gets BunnyCDN's "Bunny Shield" JS challen
 a run opens a visible Chromium (runtime in _browser.py, Chromium's own user agent), reads the homepage's
 newest /month-yyyy link (/freelancer/... months are skipped), opens that month page ~3 s later, and reads
 every `ul.jobs > li` in one page-JS pass that returns trimmed fields only. The Bunny Shield page (known by
-its title; the real pages carry the shield script too) goes to the owner wait (it usually clears itself);
-still there afterwards is Blocked, and so is a 403/429 page without the site's content.
+its title; the real pages carry the shield script too) gets the challenge wait to clear on its own (the
+owner doesn't clear these checks), then one retry in a fresh tab after RETRY_WAIT s, then Blocked. A
+403/429 page without the site's content is Blocked.
 
 The first text line of a post body is "Company | Role | Location | ..."; "SEEKING" posts are skipped. (The
 li's own first innerText line is the HN username, so the body is read, not the li.) Posts older than the
@@ -23,6 +24,7 @@ Different place from hn_whoishiring (the HN Algolia API; decision 22).
 from __future__ import annotations
 
 import re
+import sys
 import time
 from datetime import datetime
 from urllib.parse import urlsplit
@@ -39,6 +41,7 @@ ACCESS = "browser"
 BASE_URL = "https://hnhiring.com"
 MAX_RESULTS = 100        # careerindex's default cap; the profile's max_results overrides it
 DELAY = 3.0
+RETRY_WAIT = 10.0   # pause before the one fresh-tab retry of a Bunny Shield page (owner's call, 2026-12-13)
 TIMEOUT = 30
 HTTP_UA = {"User-Agent": "elastic-match/0.1"}   # plain-HTTP path only
 UA = None   # browser: no override; Chromium sends its own UA, consistent with its client hints
@@ -313,23 +316,72 @@ def _has_content(page, check) -> bool:
         return False
 
 
-def _open(page, url: str, what: str, content) -> None:
-    """Navigate. The Bunny Shield page (by title) goes to the owner wait (it usually clears itself), then
-    Blocked if it stays. A 403/429 is Blocked only when the page lacks the site's content (`content(page)`
-    is false); a 403/429 page that carries it is read."""
+def _wait_to_clear(page, what: str) -> bool:
+    """Wait up to the challenge wait for the Bunny Shield page to clear on its own (its JS usually does).
+    The owner doesn't clear these checks (decision 2026-12-13), so nothing here asks them to."""
+    limit = float(br.settings()["challenge_wait_s"])
+    print(f"[{SOURCE}] Bunny Shield check on the {what}; waiting up to {int(limit)} s for it to clear on its own",
+          file=sys.stderr, flush=True)
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        time.sleep(br.POLL)
+        try:
+            if not _challenged(page):
+                page.wait_for_timeout(1000)
+                return not _challenged(page)
+        except Exception:  # noqa: BLE001 - mid-navigation while the challenge redirects
+            continue
+    return False
+
+
+def _fresh_tab(page, url: str):
+    """The one retry (owner's call, 2026-12-13, as in linkedin.py): wait RETRY_WAIT s, open `url` in a new
+    tab of the same window. Returns the tab, or None if it could not be opened."""
+    time.sleep(RETRY_WAIT)
+    try:
+        tab = page.context.new_page()
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        br.goto(tab, url)
+    except Blocked:
+        pass   # the status alone is not the verdict: the caller checks the page
+    except Exception:  # noqa: BLE001
+        _close(tab)
+        return None
+    return tab
+
+
+def _close(tab) -> None:
+    try:
+        tab.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _open(page, url: str, what: str, content):
+    """Navigate; returns the tab to read from. A 403/429 is Blocked only when the page lacks the site's
+    content (`content(page)` is false); a 403/429 page that carries it is read. The Bunny Shield page (by
+    title): wait for it to clear on its own; if it stays, one retry in a fresh tab after RETRY_WAIT s (given
+    the same wait), then Blocked. This retry is an exception to "never retry harder", the owner's call."""
     status_block = None
     try:
         br.goto(page, url)
     except Blocked as e:
         status_block = e
-    if _challenged(page):
-        if not br.wait_for_owner(page, _challenged, SOURCE, f"Bunny Shield check on the {what}"):
-            raise Blocked(f"Bunny Shield check on the {what} not cleared")
-        page.wait_for_timeout(1000)
-        if _challenged(page):
-            raise Blocked(f"Bunny Shield check on the {what} still there after the owner's turn")
-    elif status_block is not None and not _has_content(page, content):
-        raise status_block
+    if not _challenged(page):
+        if status_block is not None and not _has_content(page, content):
+            raise status_block
+        return page
+    if _wait_to_clear(page, what) and _has_content(page, content):
+        return page
+    tab = _fresh_tab(page, url)
+    if tab is not None:
+        if (not _challenged(tab) or _wait_to_clear(tab, what)) and _has_content(tab, content):
+            _close(page)
+            return tab
+        _close(tab)
+    raise Blocked(f"Bunny Shield check on the {what} did not clear (waited, then one fresh-tab retry)")
 
 
 def _read_items(page) -> list[dict]:
@@ -341,13 +393,13 @@ def _fetch_browser(profile, cutoff, cap, t: br.Tally, run_id, conn) -> str:
     with br.Session(SOURCE, user_agent=UA) as s:
         page = s.context.new_page()
         try:
-            _open(page, BASE_URL, "homepage", _home_content)
+            page = _open(page, BASE_URL, "homepage", _home_content)
             slug = newest_month(page.evaluate(LINKS_JS))
             if not slug:
                 raise SchemaChanged("no /month-yyyy link on the hnhiring.com homepage")
             page_url = f"{BASE_URL}/{slug}"
             time.sleep(DELAY)
-            _open(page, page_url, "month page", _month_content)
+            page = _open(page, page_url, "month page", _month_content)
             try:
                 page.wait_for_selector("ul.jobs > li", timeout=15_000)
             except PWTimeout:
