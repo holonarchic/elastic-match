@@ -571,6 +571,9 @@ class GdPage(FakePage):
             def is_visible(self):
                 return False
 
+            def nth(self, i):
+                return self
+
             def get_attribute(self, name, **kw):
                 return "" if "disabled" in page.content().split('pagination-next"')[1][:12] else None
         loc = L()
