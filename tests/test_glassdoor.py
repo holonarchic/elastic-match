@@ -766,6 +766,29 @@ def test_parse_panel_ignores_card_pay_and_rating():
     assert gd.parse_panel(listing(VAN)) is None
 
 
+LONG = "Build data pipelines in Python and Go for our payments team. " * 6
+
+
+def test_parse_panel_reads_hashed_class_description():
+    html = (f'<html><body><section><header data-test="job-details-header"><h1>Dev</h1></header>'
+            f'<div class="JobDetails_jobDescription__uW_fK">{LONG}</div></section></body></html>')
+    assert gd.parse_panel(html)["raw_text"] == LONG.strip()
+
+
+def test_parse_panel_falls_back_to_the_longest_block_in_the_panel():
+    html = (f'<html><body><ul><li data-test="jobListing"><a href="/job-listing/x.htm?jl=1">T</a>'
+            f'<div>{"card text " * 40}</div></li></ul>'
+            f'<section><div><header data-test="job-details-header"><h1>Dev</h1><div>$80K</div></header>'
+            f'<div class="wrap"><div class="x1"><p>{LONG}</p></div><button data-test="show-more-cta">Show more</button></div>'
+            f'</div></section></body></html>')
+    p = gd.parse_panel(html)
+    assert p["raw_text"] == LONG.strip()
+    # no header, or too little text: no description
+    assert gd.parse_panel('<html><body><div>' + LONG + '</div></body></html>') is None
+    assert gd.parse_panel('<html><body><section><header data-test="job-details-header">Dev</header>'
+                          '<div>short</div></section></body></html>') is None
+
+
 def test_fetch_notes_count_panel_and_job_page_reads(conn):
     t = br.Tally(conn, "glassdoor")
     gd._reads(t).via.update(panel=7, job_page=2, none=1)

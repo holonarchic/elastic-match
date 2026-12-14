@@ -85,7 +85,14 @@ CARD_BY_ID = ('[data-test="jobListing"][data-jobid="{id}"], li[data-jobid="{id}"
 # The side panel's description, tried in order (data-test / ids only; the probe logs the panel's
 # [data-test] elements for the first cards to pin these down).
 PANEL_DESCRIPTION = ('[data-test="jobDescriptionContent"]', '[data-test="job-description"]',
-                     '[data-test="jobDescriptionText"]', '#JobDescriptionContainer', '[data-test="description"]')
+                     '[data-test="jobDescriptionText"]', '#JobDescriptionContainer', '[data-test="description"]',
+                     # the description has no data-test or id, only hashed CSS-module classes; the
+                     # 2026-12-13 evening probe confirmed div.JobDetails_jobDescription__uW_fK (9/10 from the panel,
+                     # same text as the job page)
+                     '[class*="JobDetails_jobDescription"]', '[class*="jobDescriptionContent"]')
+# Last resort when no selector matches: the longest text block in the panel (the box around this header)
+PANEL_HEADER = '[data-test="job-details-header"]'
+PANEL_MIN_CHARS = 200
 PANEL_PAY = ('[data-test="pay-range"]', '[data-test="detailSalary"]', '[data-test="salary-estimate"]',
              '[data-test="salaryEstimate"]')
 PANEL_RATING = ('[data-test="rating-info"]', '[data-test="detailRating"]', '[data-test="rating"]')
@@ -821,6 +828,8 @@ def parse_panel(html: str) -> dict | None:
             desc = el
             break
     if desc is None:
+        desc = _panel_fallback(s)
+    if desc is None:
         return None
     box = desc
     for anc in desc.parents:
@@ -841,6 +850,29 @@ def parse_panel(html: str) -> dict | None:
     return {"text": text, "raw_text": None if unavailable else text, "salary_min": lo, "salary_max": hi,
             "salary_text": pay, "company_rating": parse_rating(first(PANEL_RATING)),
             "job_unavailable": unavailable, "has_description": True}
+
+
+def _panel_fallback(s):
+    """The description when no PANEL_DESCRIPTION selector matches: inside the panel (the header's highest
+    ancestor that holds no card), the innermost block holding most of the panel's non-header text.
+    None without a header or below PANEL_MIN_CHARS."""
+    header = s.select_one(PANEL_HEADER)
+    if header is None or header.find_parent(attrs={"data-test": "jobListing"}) is not None:
+        return None
+    box = header
+    for anc in header.parents:
+        if anc.name in ("body", "html", "[document]") or anc.select_one(CARD) is not None:
+            break
+        box = anc
+    blocks = [el for el in box.find_all(["div", "section", "article"])
+              if el is not header and el.find(attrs={"data-test": "job-details-header"}) is None
+              and header not in el.parents and len(br.text_of(el)) >= PANEL_MIN_CHARS]
+    if not blocks:
+        return None
+    longest = max(len(br.text_of(el)) for el in blocks)
+    # innermost block that still holds at least 90% of the longest text: the description, not its wrappers
+    good = [el for el in blocks if len(br.text_of(el)) >= 0.9 * longest]
+    return max(good, key=lambda el: len(list(el.parents)))
 
 
 class _Reads:

@@ -85,6 +85,18 @@ PANEL_DUMP_JS = """() => {
               text: t.slice(0, 80)});
     if (out.length >= 150) break;
   }
+  // the description has no data-test or id (2026-12-13): also log the panel's text blocks by class
+  const h = document.querySelector('[data-test="job-details-header"]');
+  let box = h;
+  while (box && box.parentElement && box.parentElement !== document.body
+         && !box.parentElement.querySelector('[data-test="jobListing"], li[data-jobid]')) box = box.parentElement;
+  if (box) for (const e of box.querySelectorAll('div, section, article')) {
+    const t = (e.innerText || '').replace(/\\s+/g, ' ').trim();
+    if (t.length < 200 || e.contains(h)) continue;
+    out.push({tag: e.tagName.toLowerCase(), class: String(e.className).slice(0, 120), chars: t.length,
+              text: t.slice(0, 80)});
+    if (out.length >= 200) break;
+  }
   return out;
 }"""
 panel_dumps: list = []
