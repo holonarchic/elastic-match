@@ -700,15 +700,19 @@ def _set_location(sp, location: str, t: br.Tally) -> tuple[bool, str | None]:
     """Type the location into the search form, pick the matching suggestion, submit. Returns (submitted,
     HTML with listings or None). Not submitted (no form): the caller keeps the page it had."""
     box = sp.locator(SELECTORS["location_input"]).first
+    # wait for the box, and on a failed click clear the overlays and try once more: in the 2026-12-13 full
+    # probe the box was on screen but a single 2 s click timed out on 2 of 17 searches
+    if not _click(sp, "location_input", t, retry=True):
+        _step(sp, "location_box_missing", error="click_failed")
+        t.notes.append("Glassdoor's location box was not found; searched without setting the location")
+        return False, None
     try:
-        box.click(timeout=CLICK_TIMEOUT)
         box.fill("")
         box.press_sequentially(location, delay=TYPE_DELAY)
     except Exception as e:  # noqa: BLE001
         _step(sp, "location_box_missing", error=type(e).__name__)
         t.notes.append("Glassdoor's location box was not found; searched without setting the location")
         return False, None
-    _ui(t, "location_input")
     options: list[str] = []
     try:
         sp.wait_for_selector(SELECTORS["suggestion"], timeout=SUGGEST_WAIT)
@@ -909,11 +913,19 @@ def _read_panel(sp, jid: str, preselected: bool, rd: _Reads, t: br.Tally) -> tup
     Returns (panel dict or None, outcome); the outcome is for the probe."""
     before = _panel_text(sp)
     shown = preselected and bool(before) and before not in rd.seen_texts
-    try:
-        sp.keyboard.press("Escape")   # a dropdown or modal over the cards would take the click
-        sp.locator(CARD_BY_ID.format(id=jid)).first.click(timeout=CLICK_TIMEOUT)
-    except Exception as e:  # noqa: BLE001
-        return None, f"click_failed: {type(e).__name__}"
+    card = sp.locator(CARD_BY_ID.format(id=jid)).first
+    for attempt in range(2):   # one retry: a failed click costs a job page, which Glassdoor rate-limits
+        try:
+            if attempt:
+                _clear_overlays(sp)
+                card.wait_for(state="visible", timeout=CLICK_TIMEOUT)
+            else:
+                sp.keyboard.press("Escape")   # a dropdown or modal over the cards would take the click
+            card.click(timeout=CLICK_TIMEOUT)
+            break
+        except Exception as e:  # noqa: BLE001
+            if attempt:
+                return None, f"click_failed: {type(e).__name__}"
     _ui(t, "card")
     end = time.monotonic() + PANEL_WAIT
     while True:

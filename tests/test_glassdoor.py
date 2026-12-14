@@ -652,6 +652,28 @@ def test_date_chip_waits_and_retries_when_covered(conn):
     assert sp.clicks.count("date_chip:covered") == 1 and "date filter applied with" in t.result()["notes"]
 
 
+def test_covered_location_box_clears_the_overlay_and_retries_once(conn):
+    sp = Tab({None: [], "Vancouver, BC": ids(100, 102)}, options=["Vancouver, BC"], covered={"location_input"})
+    t = run(sp, JobTab(), conn, f=F(location="Vancouver, BC"))
+    assert sp.clicks.count("location_input:covered") == 1 and sp.loc == "Vancouver, BC"
+    assert "location box was not found" not in t.result()["notes"]
+
+
+def test_card_click_that_fails_once_is_retried_before_the_job_page(conn):
+    class Flaky(Tab):
+        failed = False
+
+        def click(self, sel, i):
+            if sel.startswith('[data-test="jobListing"][data-jobid="101"') and not self.failed:
+                self.failed = True
+                raise FakeTimeout(sel)
+            super().click(sel, i)
+    sp, dp = Flaky({None: ids(100, 102)}, panel=True), JobTab()
+    t = run(sp, dp, conn, f=F())
+    assert sp.failed and sp.card_clicks.count("101") == 1 and not dp.visited
+    assert "2 from the side panel, 0 from job pages" in gd._reads(t).note()
+
+
 def test_job_pages_open_on_the_results_host():
     res = "https://www.glassdoor.ca/Job/vancouver-software-developer-jobs-SRCH_IL.0,9_IC2278756_KO10,28.htm"
     fr = "https://fr.glassdoor.ca/job-listing/software-developer-genus-JV_IC2278756_KO0,18.htm?jl=1010328683498"
