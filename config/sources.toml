@@ -95,7 +95,7 @@ skill = "source-browser-boards"
 
 [glassdoor]                    # visible Chromium; more pages after `python -m elastic_match.sources._browser login glassdoor`
 access = "browser"
-status = "unprobed"            # probe incomplete 2026-12-13: UI search works; last run met an interactive "Verify you are human" check (spikes/sources.md §10)
+status = "passed"              # probe 2026-12-13 (decision 30): 10/10 posts with descriptions; full run 99 posts, then a 429 (spikes/sources.md §10)
 role = "feed"
 skill = "source-browser-boards"
 

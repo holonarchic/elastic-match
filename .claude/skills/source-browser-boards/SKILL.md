@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Source: LinkedIn / Indeed / Glassdoor (browser)
 
-**Status:** ported from careerindex 2026-12-13 (decision 23). **LinkedIn: probe passed 2026-12-13** (`spikes/linkedin_probe.py --full`; condition: the first daily run must also finish clean). **Indeed: probe passed 2026-12-13** (`spikes/indeed_probe.py --full`). **Glassdoor: unprobed** (decision 4; probe incomplete 2026-12-13, see `spikes/sources.md` §10). Run a [[source-probe]] before setting `status = "passed"` in `config/sources.toml`. Code: `elastic_match/sources/linkedin.py`, `indeed.py`, `glassdoor.py`; shared runtime `_browser.py`; shared parsers `_careerindex.py`.
+**Status:** ported from careerindex 2026-12-13 (decision 23). **LinkedIn: probe passed 2026-12-13** (`spikes/linkedin_probe.py --full`; condition: the first daily run must also finish clean). **Indeed: probe passed 2026-12-13** (`spikes/indeed_probe.py --full`). **Glassdoor: probe passed** (decision 30; 10/10 posts 2026-12-13; the full run kept 99, then hit a 429; `spikes/sources.md` §10). Run a [[source-probe]] before setting `status = "passed"` in `config/sources.toml`. Code: `elastic_match/sources/linkedin.py`, `indeed.py`, `glassdoor.py`; shared runtime `_browser.py`; shared parsers `_careerindex.py`.
 
 ## Setup (once)
 `python -m pip install -r requirements.txt`, then `python -m playwright install chromium`.
@@ -31,12 +31,12 @@ From the profile's `[sources.{source}]`: `params_from = "queries"` (the intent p
   - **Layout** (React Native Web, 2026-12): the description is `.simple-job-description-html`, with `#jobDescriptionText` (old layout) tried second. Never select on the generated `css-*`/`r-*` classes; stable anchors are `data-testid` values (`vj-job-description-heading`, `viewjob-main-content`).
   - **Blocks:** content behind a 403/429 is read; a walled page gets one fresh-tab retry after 10 s, then `blocked`; a bot check as above.
   - **Stored URL:** `www.indeed.com/viewjob?jk=`. No employer apply link: match companies to the registry by name.
-- **Glassdoor** (UI-driven; probe incomplete 2026-12-13): the keyword URL redirects to glassdoor.ca's all-of-Canada search, dropping `locKeyword`, `fromAge` and `p=`.
+- **Glassdoor** (UI-driven; probe passed, decision 30): the keyword URL redirects to glassdoor.ca's all-of-Canada search, dropping `locKeyword`, `fromAge` and `p=`.
   - **Search:** type the place into `#searchBar-location`, pick the matching suggestion by keyboard, submit, and check the page names the place (unverified: noted; the include rule filters by card location). The "Date posted" / "Remote only" chips are tried when the URL dropped those filters; cards count as remote only if the remote filter is verified.
   - **Paging:** "Show more jobs" (`[data-test="load-more"]`), about 30 cards a click, 3 pages signed out (10 signed in); stop on no new job IDs, no button, the page limit or `max_results`. Overlays covering a button get Escape, close, one more click.
   - **Error state** ("This page didn't load properly"): `RETRY_WAIT` (10 s), one "Try again", one fresh-tab reload, then `blocked`, keeping cards already saved.
-  - **Descriptions:** from the results page's side panel (click the card, wait until the panel shows that job, "Show more" `[data-test="show-more-cta"]`); the job page, on the results host (card links point to fr.glassdoor.ca), is the fallback. Panel selectors are unconfirmed. Pay and rating (`extra.company_rating`) from the panel; Glassdoor's "Est." pay goes to `extra.comp_estimate`, never the pay columns. Closed jobs are skipped; hidden cards are skipped.
+  - **Descriptions:** from the results page's side panel (click the card, wait until the panel shows that job, "Show more" `[data-test="show-more-cta"]`); the job page, on the results host (card links point to fr.glassdoor.ca), is the fallback; a failed card click is retried once first. The description is `[class*="JobDetails_jobDescription"]` (no data-test or id; confirmed 2026-12-13). Pay and rating (`extra.company_rating`) from the panel; Glassdoor's "Est." pay goes to `extra.comp_estimate`, never the pay columns. Closed jobs are skipped; hidden cards are skipped.
   - **Card ages:** "5d", "24h"; "30d+" stays empty.
-  - **Rate:** job pages hit a 429 after 9 at the end of a heavy day; about 7 sessions a day drew Cloudflare checks. The last run met an interactive "Verify you are human" check on the first page, which never clears by itself.
+  - **Rate:** two 429s, each on the 10th job page of a run (one after 17 searches of the full shape); side-panel reads have not drawn one; about 7 sessions a day drew Cloudflare checks. The last run met an interactive "Verify you are human" check on the first page, which never clears by itself.
 
 Selectors live in each module's `SELECTORS`. When a site changes its DOM, update them there, plus the HTML in `tests/test_careerindex_sources.py` and the source's own `tests/test_{source}.py`.

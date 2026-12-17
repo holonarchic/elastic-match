@@ -90,7 +90,7 @@ How the LinkedIn browser probe went from blocked on every run to 206/206 posts. 
 - **Rate limits tighten across runs close together.** Runs 1, 2 and 5 within about 25 minutes hit a 429 after 7 job pages, then 3, then on the search page. Keep a per-run table (time, where the block came, what was saved), and space retests out instead of reading one bad run as the site's limit.
 
 **Proving a route**
-- **Small, then real shape.** One clean 10-job run isn't proof. Run the profile's real search shape (every phrase × every search), capped per search (`--full`), and report navigations, the number of 429s, where the first block came, and posts with descriptions.
+- **Small, then real shape.** A clean 10-post run is the pass (decision 30), but it says nothing about rate limits. Still run the profile's real search shape (every phrase × every search), capped per search (`--full`), and report navigations, the number of 429s, where the first block came, and posts with descriptions.
 - **Count requests per unique post.** Comparing 319 job pages with 206 posts exposed a fetcher that refetched jobs seen in an earlier search of the same run.
 - **When everything drops, print what the filter saw.** Indeed's 16/16 location drops came from routing "Vancouver, BC" to the US host. Log card locations before blaming the site.
 
@@ -116,7 +116,7 @@ How the LinkedIn browser probe went from blocked on every run to 206/206 posts. 
 
 ## Step 5: Verdict
 
-- **Pass / conditional / fail**, with the one-line reason.
+- **Pass / conditional / fail**, with the one-line reason. **Pass condition (decision 30):** one probe run keeps and stores at least 10 posts, each with a description. Then set `status = "passed"` in `config/sources.toml`.
 - **Decision 7 (per source):** discovery only (feeds the company → board registry), direct use (posts stored with this site as primary), or both. A common split is: ATS-backed posts route to their board, native posts are used directly.
 - **Code or browser:** a browser route requires the owner's Chrome and can't run as a headless cron job. Say so.
 - Verdicts for decision 7 are proposals. **The owner confirms them before any fetcher is built.**
