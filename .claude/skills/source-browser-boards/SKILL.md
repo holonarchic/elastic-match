@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Source: LinkedIn / Indeed / Glassdoor (browser)
 
-**Status:** ported from careerindex 2026-12-13 (decision 23). **LinkedIn: probe passed 2026-12-13** (`spikes/linkedin_probe.py --full`; condition: the first daily run must also finish clean). **Indeed: probe passed 2026-12-13** (`spikes/indeed_probe.py --full`). **Glassdoor: probe passed** (decision 30; 10/10 posts 2026-12-13; the full run kept 99, then hit a 429; `spikes/sources.md` §10). Run a [[source-probe]] before setting `status = "passed"` in `config/sources.toml`. Code: `elastic_match/sources/linkedin.py`, `indeed.py`, `glassdoor.py`; shared runtime `_browser.py`; shared parsers `_careerindex.py`.
+**Status:** ported from careerindex 2026-12-13 (decision 23). **LinkedIn: probe passed 2026-12-13** (`spikes/linkedin_probe.py --full`). **Indeed: probe passed 2026-12-13** (`spikes/indeed_probe.py --full`). **Glassdoor: probe passed** (decision 30; 10/10 posts 2026-12-13; the full run kept 99, then hit a 429; `spikes/sources.md` §10). Run a [[source-probe]] before setting `status = "passed"` in `config/sources.toml`. Code: `elastic_match/sources/linkedin.py`, `indeed.py`, `glassdoor.py`; shared runtime `_browser.py`; shared parsers `_careerindex.py`.
 
 ## Setup (once)
 `python -m pip install -r requirements.txt`, then `python -m playwright install chromium`.
