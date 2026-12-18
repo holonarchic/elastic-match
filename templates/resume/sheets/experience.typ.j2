@@ -1,0 +1,24 @@
+= Work Experience
+{% for job in experience %}
+#block(above: 0.8em, below: 0.3em)[*{{ job.company }}* #h(1fr) *{{ job.span }}*]
+{% if job.titles | length == 1 %}
+{% set t = job.titles[0] %}
+#block(above: 0.3em, below: 0.4em)[_{{ t.title }}_ #h(1fr) {{ job.location or "" }}]
+{% for bullet in t.bullets %}
+- {{ bullet }}
+{% endfor %}
+{% if t.stack and t.bullets %}
+- *Stack:* {{ t.stack | join("; ") }}
+{% endif %}
+{% else %}
+{% for t in job.titles %}
+#block(above: 0.4em, below: 0.4em)[_{{ t.title }} | {{ t.span }}_ #h(1fr) {{ t.location or "" if loop.first else "" }}]
+{% for bullet in t.bullets %}
+- {{ bullet }}
+{% endfor %}
+{% if t.stack and t.bullets %}
+- *Stack:* {{ t.stack | join("; ") }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endfor %}

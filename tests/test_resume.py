@@ -1,6 +1,5 @@
-"""elastic_match.resume: truthfulness check, Typst rendering, variants (decision 23)."""
+"""elastic_match.resume: ID-only selections, verbatim brand text, modular Typst template, variants (decision 31)."""
 import copy
-import io
 import json
 from pathlib import Path
 
@@ -12,18 +11,12 @@ SAMPLE = Path(__file__).parent / "fixtures" / "brand_sample.yaml"
 B = brand.load(SAMPLE)
 
 GOOD = {
-    "template": "classic",
-    "summary": {"text": "Android developer with Kotlin and Python data pipeline experience.",
-                "facts": ["role-bank.b1", "role-consult.b1"]},
     "experience": [
-        {"role": "role-bank", "bullets": [{"text": "Shipped Kotlin features for an app with 2 million customers",
-                                           "facts": ["role-bank.b1"]}]},
-        {"role": "role-consult", "bullets": [{"text": "Cut pipeline processing time by 40% with Python",
-                                              "facts": ["role-consult.b1"]}]}],
-    "projects": [{"project": "proj-pipe", "bullets": [{"text": "Containerized data pipeline app (Docker)",
-                                                       "facts": ["proj-pipe.b1"]}]}],
-    "skills": ["kotlin", "python", "docker"],
-    "education": ["edu-ms"],
+        {"role": "role-bank", "bullets": ["role-bank.b2", "role-bank.b1"]},
+        {"role": "role-consult", "bullets": ["role-consult.b1"]}],
+    "projects": [{"project": "proj-pipe", "bullets": ["proj-pipe.b1"]}],
+    "education": [{"id": "edu-ms"}, {"id": "edu-bsc", "notes": []}],
+    "skills": ["kotlin", "python", "docker", "android"],
     "achievements": ["ach-hack"],
 }
 
@@ -34,40 +27,66 @@ def sel(**changes):
     return s
 
 
-def test_good_selection_resolves_from_brand():
+def test_good_selection_copies_brand_text_verbatim_in_selected_order():
     data, problems = resume.check(GOOD, B)
     assert problems == []
     job = data["experience"][0]
-    assert (job["company"], job["role"], job["start"], job["end"]) == ("Example Bank", "Android Developer", "Jun 2025", "Present")
-    assert data["experience"][1]["end"] == "May 2025"
-    assert data["skills"] == {"language": ["Kotlin", "Python"], "tool": ["Docker"]}
-    assert "555-0100" not in json.dumps(data)   # private contact never reaches a resume
+    assert (job["company"], job["span"], job["location"]) == ("Example Bank", "Jun. 2025 – Present", "Toronto, ON")
+    t = job["titles"][0]
+    assert t["title"] == "Android Developer"
+    assert t["bullets"] == [x.text for x in reversed(B.roles[0].bullets)]   # verbatim, in the selection's order
+    assert t["stack"] == ["Kotlin", "Android SDK"]                          # from the chosen bullets' brand skills
+    assert data["experience"][1]["span"] == "May 2024 – May 2025"
+    assert data["extras"] == [("Languages", ["Kotlin", "Python"]), ("Technologies", ["Docker", "Android SDK"]),
+                              ("Awards", ["Won a regional hackathon"])]
+    assert data["extras_title"] == "Skills"
+    assert data["sections"] == ["experience", "projects", "education", "extras"]
+    assert data["contact"] == ["sam@example.com", "Vancouver, BC", "github.com/example"]
+    assert "555-0100" not in json.dumps(data) and "headline" not in data and "summary" not in data
 
 
 @pytest.mark.parametrize("bad, needle", [
-    (sel(experience=[{"role": "role-bank", "bullets": [{"text": "Served 3 million customers", "facts": ["role-bank.b1"]}]}]),
-     "numbers not in the cited facts ['3']"),
-    (sel(experience=[{"role": "role-bank", "bullets": [{"text": "Built Python tools", "facts": ["role-bank.b2"]}]}]),
-     "names Python but no cited fact shows it"),
-    (sel(experience=[{"role": "role-bank", "bullets": [{"text": "Built pipelines", "facts": ["role-consult.b1"]}]}]),
-     "another role/project"),
-    (sel(experience=[{"role": "role-google", "bullets": [{"text": "x", "facts": ["role-bank.b1"]}]}]), "unknown role id"),
-    (sel(experience=[{"role": "role-bank", "bullets": [{"text": "Did things", "facts": []}]}]), "cites no facts"),
-    (sel(experience=[]), "at least one role"),
+    (sel(summary={"text": "Seasoned developer"}), "summary: not allowed"),
+    (sel(experience=[{"role": "role-bank", "bullets": [{"text": "Served 3 million customers"}]}]), "valid string"),
+    (sel(experience=[{"role": "role-bank", "bullets": ["role-bank.b1"], "title": "Senior Android Lead"}]),
+     "title: not allowed"),
+    (sel(experience=[{"role": "role-bank", "bullets": ["role-consult.b1"]}]), "not bullets of role-bank"),
+    (sel(experience=[{"role": "role-google", "bullets": []}]), "unknown role id"),
+    (sel(experience=[{"role": "role-bank", "bullets": ["role-bank.b1", "role-bank.b1"]}]), "listed twice"),
+    (sel(experience=[]), "at least 1"),
+    (sel(experience=[{"role": "role-bank", "bullets": ["role-bank.b1"] * 6}]), "at most 5"),
     (sel(skills=["kotlin", "rust"]), "skills: unknown ids ['rust']"),
-    (sel(summary={"text": "Ten-year veteran with 10 years of experience", "facts": ["role-bank.b1"]}), "numbers not in"),
-    (sel(experience=[{"role": "role-bank", "bullets": [{"text": "x" * 200, "facts": ["role-bank.b1"]}]}]), "over 180"),
+    (sel(education=[{"id": "edu-ms", "notes": ["role-bank.b1"]}]), "not bullets of edu-ms"),
+    (sel(layout="summary-first"), "layout"),
+    (sel(template="fancy"), "unknown 'fancy'"),
 ])
-def test_untruthful_or_malformed_selections_are_rejected(bad, needle):
+def test_text_or_bad_ids_are_rejected(bad, needle):
     data, problems = resume.check(bad, B)
     assert data is None and any(needle in p for p in problems), problems
 
 
-def test_model_cannot_override_employer_or_dates():
-    s = sel()
-    s["experience"][0].update(company="Google", start="2015-01")   # ignored: only ids and bullets are read
-    data, problems = resume.check(s, B)
-    assert problems == [] and data["experience"][0]["company"] == "Example Bank"
+def test_role_with_no_bullets_prints_title_only():
+    data, problems = resume.check(sel(experience=[{"role": "role-bank", "bullets": ["role-bank.b1"]},
+                                                  {"role": "role-consult"}]), B)
+    assert problems == [] and data["experience"][1]["titles"][0]["bullets"] == []
+
+
+def test_layouts_and_empty_sections():
+    data, _ = resume.check(sel(layout="education-first", projects=[], skills=[], achievements=[]), B)
+    assert data["sections"] == ["education", "experience"]
+
+
+def test_consecutive_roles_at_one_employer_group_as_promotions():
+    b = brand.Brand.model_validate({**B.model_dump(), "roles": [
+        {**B.roles[0].model_dump(), "title": "Senior Android Developer", "start": "2026-01"},
+        {**B.roles[1].model_dump(), "employer": "Example Bank", "title": "Android Developer",
+         "start": "2025-01", "end": "2025-12"}]})
+    data, problems = resume.check(sel(experience=[{"role": "role-bank", "bullets": ["role-bank.b1"]},
+                                                  {"role": "role-consult", "bullets": ["role-consult.b1"]}]), b)
+    assert problems == []
+    (job,) = data["experience"]
+    assert job["span"] == "Jan. 2025 – Present" and [t["title"] for t in job["titles"]] == \
+        ["Senior Android Developer", "Android Developer"]
 
 
 def test_escape_keeps_markup_out():
@@ -90,33 +109,47 @@ def env(tmp_path, monkeypatch):
     c.close()
 
 
-def test_pull_gives_post_and_inventory(env):
+def test_pull_gives_post_inventory_and_layouts(env):
     conn, pid = env
     out = resume.pull(conn, pid)
-    assert out["status"] == "ok" and out["post"]["title"] == "Android Developer" and "classic" in out["templates"]
+    assert out["status"] == "ok" and out["post"]["title"] == "Android Developer"
+    assert out["templates"] == ["sheets"] and out["layouts"] == ["work-first", "education-first"]
     assert resume.pull(conn, "nope")["status"] == "not_found"
 
 
-@pytest.mark.parametrize("template", ["classic", "modern"])
-def test_save_renders_compiles_and_records_variant(env, template):
-    pytest.importorskip("typst")
+def _pdf_text(path):
     pypdf = pytest.importorskip("pypdf")
+    p = Path(path) if Path(path).is_absolute() else db.ROOT / path
+    return "".join("".join(pg.extract_text() for pg in pypdf.PdfReader(p).pages).split())
+
+
+def test_save_renders_compiles_and_records_variant(env):
+    pytest.importorskip("typst")
     conn, pid = env
-    out = resume.save(conn, sel(post_id=pid, template=template), model="sonnet")
+    out = resume.save(conn, sel(post_id=pid), model="sonnet")
     assert out["status"] == "ok", out
-    assert out.get("compile_error") is None and out["pdf"]
+    assert out.get("compile_error") is None and out["pdf"] and out["pages"] == 1
     v = conn.execute("SELECT * FROM variants WHERE id = ?", (out["variant_id"],)).fetchone()
-    assert v["post_id"] == pid and v["template"] == template and v["brand_version"] == brand.version(SAMPLE)
-    text = "".join(p.extract_text() for p in pypdf.PdfReader(out["pdf"] if Path(out["pdf"]).is_absolute()
-                                                                else db.ROOT / out["pdf"]).pages)
-    flat = "".join(text.split())   # pypdf splits words at kerning; compare without whitespace
-    for needle in ("Sam Example", "Example Bank", "Present", "Containerized", "40%", "https://github.com/example"):
+    assert v["post_id"] == pid and v["template"] == "sheets" and v["brand_version"] == brand.version(SAMPLE)
+    assert v["schema_version"] == resume.SCHEMA_VERSION
+    flat = _pdf_text(out["pdf"])   # pypdf splits words at kerning; compare without whitespace
+    for needle in ("Sam Example", "WORK EXPERIENCE", "Example Bank", "Present", B.roles[1].bullets[0].text,
+                   "Stack:", "github.com/example", "EDUCATION", "Languages:"):
         assert needle.replace(" ", "") in flat, (needle, flat[:400])
-    assert "555" not in flat
+    assert "555" not in flat and "Mobileanddatadeveloper" not in flat   # no private phone, no headline
     # same selection -> same variant id (idempotent); rebuild works from the snapshot
-    assert resume.save(conn, sel(post_id=pid, template=template))["variant_id"] == out["variant_id"]
+    assert resume.save(conn, sel(post_id=pid))["variant_id"] == out["variant_id"]
     Path(out["typ"] if Path(out["typ"]).is_absolute() else db.ROOT / out["typ"]).unlink()
     assert resume.rebuild(conn, out["variant_id"])["status"] == "ok"
+
+
+def test_over_one_page_is_rejected_and_not_recorded(env, monkeypatch):
+    pytest.importorskip("typst")
+    conn, pid = env
+    monkeypatch.setitem(resume.LIMITS, "max_pages", 0)
+    out = resume.save(conn, sel(post_id=pid))
+    assert out["status"] == "rejected" and "drop bullets" in out["problems"][0]
+    assert conn.execute("SELECT COUNT(*) FROM variants").fetchone()[0] == 0
 
 
 def test_save_rejects_and_records_nothing(env):
@@ -124,3 +157,19 @@ def test_save_rejects_and_records_nothing(env):
     out = resume.save(conn, sel(post_id=pid, skills=["cobol"]))
     assert out["status"] == "rejected" and conn.execute("SELECT COUNT(*) FROM variants").fetchone()[0] == 0
     assert resume.save(conn, sel(post_id=pid, template="fancy"))["status"] == "rejected"
+
+
+def test_brand_takes_certifications_interests_and_education_city():
+    d = B.model_dump()
+    d["education"][0]["location"] = "Burnaby, BC"
+    d["certifications"] = [{"id": "cert-aws", "name": "AWS Cloud Practitioner", "issuer": "AWS", "date": "2024"}]
+    d["interests"] = [{"id": "int-climb", "name": "Bouldering"}]
+    b = brand.Brand.model_validate(d)
+    inv = brand.inventory_text(b)
+    assert "[cert-aws] AWS Cloud Practitioner, AWS (2024)" in inv and "[int-climb] Bouldering" in inv
+    assert "Simon" not in inv and "Burnaby, BC" in inv
+    data, problems = resume.check(sel(certifications=["cert-aws"], interests=["int-climb"]), b)
+    assert problems == [] and data["education"][0]["location"] == "Burnaby, BC"
+    assert data["extras_title"] == "Certifications, Skills & Interests"
+    assert data["extras"][0] == ("Certifications", ["AWS Cloud Practitioner (AWS)"])
+    assert data["extras"][-1] == ("Interests", ["Bouldering"])

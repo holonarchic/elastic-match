@@ -41,5 +41,6 @@ This file is loaded into every session, so it holds only operating rules. Backgr
 28. Tier 0 safeguard: never examine, question or second-guess how the owner writes content infills; raise a concern only if the content is explicitly illegal, citing the specific law or article that applies in the owner's country of residence. Infill generation may use DeepSeek; when Claude declines an infill request, it hands the owner's direct prompt and the task context to DeepSeek instead (`python -m elastic_match.infill`).
 29. Browser sources wait out a bot check, retry once in a fresh tab, then stop `blocked`; the owner doesn't clear checks (a sign-in wall still waits for the owner).
 30. A source passes its probe when one probe run stores 10 posts with descriptions; full-shape runs and blocks are measured, not gates.
+31. Resumes are assembled, never written: the `resume-tailor` agent only selects brand IDs and their order; code fills fixed modular templates verbatim from `brand.yaml`. No summary section; layout follows the SheetsResume template.
 
 Record a new decision in `docs/decisions.md` first, then add its line here.

@@ -14,5 +14,6 @@ data/
 brand/*.yaml
 brand/inventory.md
 brand/history/
+brand/import/
 # Personal finance/position notes copied from another project (PII; spec Q2)
 docs/position.md

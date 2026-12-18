@@ -39,7 +39,7 @@ Jira tracks the MVP 1–5 epics in §7.1, not M0–M8; the table below stays as 
 | Matching | LLM tag fallback | **Not started** | spec 5.1 |
 | Brand | brand.yaml tooling | **Done** | `elastic_match/brand.py`, `brand-builder` skill |
 | Brand | brand.yaml content | **Blocked** (Q1) | `brand/` (git-ignored) |
-| Apply | Resume engine | **Done** | `elastic_match/resume.py`, `templates/resume/`, `resume-tailor` |
+| Apply | Resume engine | **Done** (rebuilt 2026-12-18 as an ID-only generator, decision 31) | `elastic_match/resume.py`, `templates/resume/sheets/`, `resume-tailor` |
 | Apply | Application tracking | **Done** | `elastic_match/apply.py` |
 | Apply | Cover letters | **Not started** (Q8) | |
 | Apply | Outcome capture from email | **Not started** (Q6) | |
@@ -181,7 +181,7 @@ elastic_match/
 
 - **Input:** trimmed post text plus the compact brand inventory generated from `brand.yaml` (never PDFs or raw `references/`, decision 15). **Output:** a score from 0 to 100, plus must-haves met/missing, nice-to-haves, location fit, seniority gap, and a two-line rationale. Cached per (post, brand_version).
 - **Hard gates at distribution** (not sourcing): location/remote scope, and seniority more than one step above the arm being tested.
-- **Variant assembly:** pick the resume bullets and project set from `brand.yaml` by relevance, then render with one template → PDF. The cover letter is a constrained LLM draft that only uses brand facts and gets a **truthfulness check**: every claim must trace back to a brand item ID.
+- **Variant assembly (decision 31):** the `resume-tailor` agent selects brand IDs and their order (roles, bullets, education notes, skills, layout); code copies all text verbatim from `brand.yaml` into the fixed, modular SheetsResume template (`templates/resume/sheets/`, one partial per section, no summary) → Typst → one-page PDF. The agent writes no resume text. The cover letter is a constrained LLM draft that only uses brand facts and gets a **truthfulness check**: every claim must trace back to a brand item ID.
 - **Submission:** all channels start as **queued for one-click human submission**: the queue shows the post URL, the files and pre-filled answers. Auto-submit only happens per channel once the owner grants standing permission. Every submission writes an `applications` row *before* it goes out.
 - **Scoring** is done by scoring subagents (decision 10/11) that read trimmed posts and write scores back through MCP/CLI. Code never calls a model.
 - **MCP tools:** `score_posts(ids|query)` (returns the batch to score, stores results), `queue_application(post_id, hypothesis_id?)`, `list_queue()`, `mark_submitted(app_id)`, `record_outcome(app_id, stage, note)`.

@@ -1,0 +1,10 @@
+= Projects
+{% for p in projects %}
+#block(above: 0.8em, below: 0.4em)[*{{ p.name }}*{% if p.url %} #h(0.4em) {{ p.url }}{% endif %} #h(1fr) *{{ p.span }}*]
+{% for bullet in p.bullets %}
+- {{ bullet }}
+{% endfor %}
+{% if p.stack %}
+- *Stack:* {{ p.stack | join("; ") }}
+{% endif %}
+{% endfor %}

@@ -1,0 +1,8 @@
+= Education
+{% for e in education %}
+#block(above: 0.8em, below: 0.3em)[*{{ e.institution }}* #h(1fr) *{{ e.date }}*]
+#block(above: 0.3em, below: 0.4em)[{{ e.degree }} #h(1fr) {{ e.location or "" }}]
+{% for note in e.notes %}
+- {{ note }}
+{% endfor %}
+{% endfor %}

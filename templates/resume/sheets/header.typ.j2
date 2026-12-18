@@ -1,0 +1,4 @@
+#align(center)[
+  #text(size: 18pt, weight: "bold")[{{ name }}] \
+  #text(size: 9.5pt)[{% for c in contact %}#box[{{ c }}]{% if not loop.last %} #h(0.3em)|#h(0.3em) {% endif %}{% endfor %}]
+]

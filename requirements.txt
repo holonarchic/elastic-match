@@ -7,4 +7,5 @@ pydantic>=2.6        # brand.yaml schema (elastic_match.brand)
 PyYAML>=6.0          # brand.yaml loading
 Jinja2>=3.1          # resume, site and presence templates
 typst>=0.11          # bundled Typst compiler for resume PDFs (elastic_match.resume)
+pypdf>=4.0           # resume import text (elastic_match.brand extract), resume page counts
 pytest>=8.0

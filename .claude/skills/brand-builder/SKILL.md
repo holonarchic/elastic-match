@@ -9,6 +9,8 @@ description: Draft or update the owner's brand source of truth (brand/brand.yaml
 
 ## Steps
 
+> **A resume file to bring in?** Use the `resume-import` skill: it extracts the text, maps it verbatim (decision 31) and adds to the brand without overwriting it. This skill covers everything else.
+
 1. **Read the inputs.** Run `python -m elastic_match.brand check` to see whether a brand already exists. If one does, read `brand/brand.yaml`. Then read what's in `references/` (resume PDFs, notes, `README.md`) and anything the owner says in the session. `references/` is raw PII: read it here only, never copy it anywhere public, and never pass it to a subagent.
 2. **Write the draft** to `brand/brand.draft.yaml`, starting from the current brand.yaml if there is one. The format is the `Brand` model in [elastic_match/brand.py](../../../elastic_match/brand.py); [tests/fixtures/brand_sample.yaml](../../../tests/fixtures/brand_sample.yaml) shows a fictional example.
    - Give every role, project, skill, education entry, achievement and bullet a short stable ID (`role-bank`, `role-bank.b1`). Never renumber existing IDs: applications cite them.

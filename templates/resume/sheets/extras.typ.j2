@@ -1,0 +1,4 @@
+= {{ extras_title }}
+{% for label, items in extras %}
+- *{{ label }}:* {{ items | join("; ") }}
+{% endfor %}
