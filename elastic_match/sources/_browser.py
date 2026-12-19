@@ -144,14 +144,15 @@ def location_string(loc: str, f: Filters) -> str:
 class Session:
     """A visible Chromium for one source run. `persistent` keeps cookies in data/browser/{source}/."""
 
-    def __init__(self, source: str, *, user_agent: str | None = None, persistent: bool = False):
-        self.source, self.user_agent, self.persistent = source, user_agent, persistent
+    def __init__(self, source: str, *, user_agent: str | None = None, persistent: bool = False,
+                 hide: bool | None = None):     # None: [browser] delegate_user_browser_authority
+        self.source, self.user_agent, self.persistent, self.hide = source, user_agent, persistent, hide
         self.signed_in = persistent and (PROFILE_DIR / source / LOGIN_MARK).exists()
 
     def __enter__(self):
         from playwright.sync_api import sync_playwright
         cfg = settings()
-        hide = bool(cfg["delegate_user_browser_authority"])
+        hide = bool(cfg["delegate_user_browser_authority"]) if self.hide is None else self.hide
         args = HIDE_AUTOMATION_ARGS if hide else []
         opts = {"user_agent": self.user_agent} if hide and self.user_agent else {}   # None: Chromium's own UA
         self._pw = sync_playwright().start()

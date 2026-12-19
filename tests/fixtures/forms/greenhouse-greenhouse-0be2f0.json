@@ -1,0 +1,486 @@
+{
+ "ats": "greenhouse",
+ "board_key": "greenhouse",
+ "url": "https://job-boards.greenhouse.io/greenhouse/jobs/8214722?gh_jid=8214722",
+ "http_status": 200,
+ "payload": {
+  "absolute_url": "https://job-boards.greenhouse.io/greenhouse/jobs/8214722?gh_jid=8214722",
+  "data_compliance": [
+   {
+    "type": "gdpr",
+    "requires_consent": false,
+    "requires_processing_consent": false,
+    "requires_retention_consent": false,
+    "retention_period": null,
+    "demographic_data_consent_applies": false
+   }
+  ],
+  "internal_job_id": 3553899,
+  "location": {
+   "name": "British Columbia"
+  },
+  "metadata": null,
+  "id": 8214722,
+  "updated_at": "2026-11-24T13:10:09-05:00",
+  "requisition_id": "2026 - P3185, P3184",
+  "title": "Software Engineer",
+  "company_name": "Greenhouse",
+  "first_published": "2026-11-17T10:55:28-05:00",
+  "language": "en",
+  "application_deadline": null,
+  "departments": [
+   {
+    "id": 228806,
+    "name": "Engineering",
+    "child_ids": [
+     229113,
+     229082,
+     229084,
+     229096,
+     229107,
+     229114,
+     229119,
+     229120
+    ],
+    "parent_id": null
+   }
+  ],
+  "offices": [
+   {
+    "id": 85177,
+    "name": "Canada",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   }
+  ],
+  "ai_disclaimer": "<p>This hiring process utilizes artificial intelligence tools to assist in candidate screening and assessment. Our AI tools are designed to complement, not replace, human decision-making.</p><p><br></p>",
+  "include_ai_disclaimer": true,
+  "ai_opt_out_request_url": "http://app.greenhouse.io/ai_opt_out_request/job_post/8214722/ai_opt_out",
+  "compliance": null,
+  "demographic_questions": null,
+  "questions": [
+   {
+    "description": null,
+    "label": "First Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "first_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Last Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "last_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Preferred First Name",
+    "required": false,
+    "fields": [
+     {
+      "name": "preferred_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Email",
+    "required": true,
+    "fields": [
+     {
+      "name": "email",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Phone",
+    "required": true,
+    "fields": [
+     {
+      "name": "phone",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Resume/CV",
+    "required": true,
+    "fields": [
+     {
+      "name": "resume",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "resume_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Cover Letter",
+    "required": false,
+    "fields": [
+     {
+      "name": "cover_letter",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "cover_letter_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "LinkedIn Profile",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290509",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Github profile",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290510",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "What is the Time Zone you most commonly operate in?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290511",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Pacific Time",
+        "value": 752122497
+       },
+       {
+        "label": "Mountain Time",
+        "value": 752122498
+       },
+       {
+        "label": "Central Time",
+        "value": 752122499
+       },
+       {
+        "label": "Eastern Time",
+        "value": 752122500
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Due to current team needs, we are only considering candidates based in the BC or Ontario. Please confirm you're based in BC or Ontario.",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290512",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes, I'm currently based in BC.",
+        "value": 752122501
+       },
+       {
+        "label": "Yes, I'm currently based in Ontario.",
+        "value": 752122502
+       },
+       {
+        "label": "No, but I am planning on relocating to BC.",
+        "value": 752122503
+       },
+       {
+        "label": "No, but I am planning on relocating to Ontario.",
+        "value": 752122504
+       },
+       {
+        "label": "No, I am not currently based in nor am I willing to relocate to BC or Ontario.",
+        "value": 752122505
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Do you have a legal right to work in Canada if hired by Greenhouse?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290513",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Are you subject to any non-compete, non-solicitation, or confidentiality agreements with your current or former employers that would impact your employment at Greenhouse?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290514",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "The national pay range for this role is $105,800 - $132,300 CAD. We prioritize transparency and want to ensure alignment early in the process. Based on this range, do you feel comfortable moving forward with this opportunity? We’re happy to discuss the full compensation package, including benefits, during the interview process.",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290515",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "How did you initially hear about this job?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290516",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Afrotech",
+        "value": 752122510
+       },
+       {
+        "label": "AngelList",
+        "value": 752122511
+       },
+       {
+        "label": "Glassdoor",
+        "value": 752122512
+       },
+       {
+        "label": "Greenhouse Careers Page",
+        "value": 752122513
+       },
+       {
+        "label": "Greenhouse Employee",
+        "value": 752122514
+       },
+       {
+        "label": "Greenhouse Event",
+        "value": 752122515
+       },
+       {
+        "label": "Indeed",
+        "value": 752122516
+       },
+       {
+        "label": "LinkedIn",
+        "value": 752122517
+       },
+       {
+        "label": "People of Color in Tech",
+        "value": 752122518
+       },
+       {
+        "label": "PowerToFly",
+        "value": 752122519
+       },
+       {
+        "label": "Quorporate (Out in Tech)",
+        "value": 752122520
+       },
+       {
+        "label": "Stack Overflow",
+        "value": 752122521
+       },
+       {
+        "label": "Stella",
+        "value": 752122522
+       },
+       {
+        "label": "Uncubed",
+        "value": 752122523
+       },
+       {
+        "label": "Other",
+        "value": 752122524
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "If you chose Greenhouse Employee, Greenhouse Event, or Other, please specify here:",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_69290517",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": "<p>As your prospective employer, Greenhouse has outlined our policy on how candidates are permitted to use AI in our hiring processes. Knowing that the way we experience AI may evolve over time, we will regularly review our approach to AI to ensure alignment with current legislation and to protect against potential biases in our processes. Prior to engaging in the interview process, please review our current <a href=\"https://www.greenhouse.com/guidelines-for-using-ai-in-our-interviewing-process\" target=\"_blank\" rel=\"noopener\">policy</a>.&nbsp;</p>",
+    "label": "Guidelines for using AI in our interviewing process",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290518[]",
+      "type": "multi_value_multi_select",
+      "values": [
+       {
+        "label": "Acknowledge/Confirm",
+        "value": 752122506
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": "<p>Greenhouse records all interviews with our AI notetaker to help detect and prevent candidate fraud (such as impersonation or use of deepfake technology). This processing is based on our legitimate interest in protecting the integrity and security of our hiring process. You have the right to object to this processing at any time.</p>\n<p><em>If you object, Greenhouse will review your request and balance your interests against our legitimate interest in maintaining the integrity and security of our hiring process. In some cases, we may continue processing your data for fraud prevention if we determine that our legitimate grounds override your objection.</em></p>",
+    "label": "Greenhouse Interview Recording Policy (Fraud Detection)",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290519",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Acknowledge / Confirm",
+        "value": 752122507
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": "<p>We use interview recordings to evaluate your application, support interviewer training, and reinforce inclusive and structured hiring practices. These uses require your explicit consent. If you choose not to consent to the recording of your interview to be used for candidate evaluation and training, it will not affect your application and your interview will not be recorded for these purposes. Fraud detection recording will occur regardless of consent, subject to your right to object.<em>&nbsp;</em></p>",
+    "label": "Greenhouse Interview Recording Policy (Candidate Evaluation and Training)",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69290520",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "I consent to my interview recording being used for candidate evaluation, interviewer training, and other purposes described above.",
+        "value": 752122508
+       },
+       {
+        "label": "I do not consent to my interview recording being used for candidate evaluation, interviewer training, and other purposes described above.",
+        "value": 752122509
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "location_questions": [
+   {
+    "description": null,
+    "label": "Longitude",
+    "required": true,
+    "fields": [
+     {
+      "name": "longitude",
+      "type": "input_hidden",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Latitude",
+    "required": true,
+    "fields": [
+     {
+      "name": "latitude",
+      "type": "input_hidden",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Location",
+    "required": true,
+    "fields": [
+     {
+      "name": "location",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   }
+  ]
+ }
+}

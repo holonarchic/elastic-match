@@ -1,0 +1,440 @@
+{
+ "ats": "greenhouse",
+ "board_key": "mozilla",
+ "url": "https://job-boards.greenhouse.io/mozilla/jobs/8239648",
+ "http_status": 200,
+ "payload": {
+  "absolute_url": "https://job-boards.greenhouse.io/mozilla/jobs/8239648",
+  "data_compliance": [
+   {
+    "type": "gdpr",
+    "requires_consent": false,
+    "requires_processing_consent": false,
+    "requires_retention_consent": false,
+    "retention_period": null,
+    "demographic_data_consent_applies": false
+   }
+  ],
+  "internal_job_id": 3565395,
+  "location": {
+   "name": "Remote Canada"
+  },
+  "metadata": null,
+  "id": 8239648,
+  "updated_at": "2026-12-10T17:04:58-05:00",
+  "requisition_id": "186",
+  "title": "Contract Staff Software Engineer – Bug Burndown, Firefox",
+  "company_name": "Mozilla",
+  "first_published": "2026-10-06T15:34:17-04:00",
+  "language": "en",
+  "application_deadline": null,
+  "departments": [
+   {
+    "id": 128309,
+    "name": "Firefox",
+    "child_ids": [],
+    "parent_id": null
+   }
+  ],
+  "offices": [
+   {
+    "id": 52711,
+    "name": "Remote Canada",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   },
+   {
+    "id": 101500,
+    "name": "Remote Denmark",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   },
+   {
+    "id": 77539,
+    "name": "Remote France",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   },
+   {
+    "id": 52713,
+    "name": "Remote Germany",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   },
+   {
+    "id": 75722,
+    "name": "Remote UK",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   }
+  ],
+  "ai_disclaimer": null,
+  "include_ai_disclaimer": null,
+  "ai_opt_out_request_url": null,
+  "compliance": [
+   {
+    "type": "eeoc",
+    "questions": [
+     {
+      "required": false,
+      "label": "VeteranStatus",
+      "fields": [
+       {
+        "name": "veteran_status",
+        "type": "multi_value_single_select",
+        "values": [
+         {
+          "label": "I don't wish to answer",
+          "value": "3"
+         },
+         {
+          "label": "I identify as one or more of the classifications of a protected veteran",
+          "value": "2"
+         },
+         {
+          "label": "I am not a protected veteran",
+          "value": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "description": "&lt;p&gt;\n  If you believe you belong to any of the categories of protected veterans listed below, please indicate by making the appropriate selection.\n  As a government contractor subject to the Vietnam Era Veterans&#39; Readjustment Assistance Act (VEVRAA), we request this information in order to measure\n  the effectiveness of the outreach and positive recruitment efforts we undertake pursuant to VEVRAA. Classification of protected categories\n  is as follows:\n&lt;/p&gt;\n&lt;p&gt;A &quot;disabled veteran&quot; is one of the following: a veteran of the U.S. military, ground, naval or air service who is entitled to compensation (or who but for the receipt of military retired pay would be entitled to compensation) under laws administered by the Secretary of Veterans Affairs; or a person who was discharged or released from active duty because of a service-connected disability.&lt;/p&gt;\n&lt;p&gt;A &quot;recently separated veteran&quot; means any veteran during the three-year period beginning on the date of such veteran&#39;s discharge or release from active duty in the U.S. military, ground, naval, or air service.&lt;/p&gt;\n&lt;p&gt;An &quot;active duty wartime or campaign badge veteran&quot; means a veteran who served on active duty in the U.S. military, ground, naval or air service during a war, or in a campaign or expedition for which a campaign badge has been authorized under the laws administered by the Department of Defense.&lt;/p&gt;\n&lt;p&gt;An &quot;Armed forces service medal veteran&quot; means a veteran who, while serving on active duty in the U.S. military, ground, naval or air service, participated in a United States military operation for which an Armed Forces service medal was awarded pursuant to Executive Order 12985.&lt;/p&gt;\n"
+   },
+   {
+    "type": "eeoc",
+    "questions": [
+     {
+      "required": false,
+      "label": "Race",
+      "fields": [
+       {
+        "name": "race",
+        "type": "multi_value_single_select",
+        "values": [
+         {
+          "label": "Decline To Self Identify",
+          "value": "8"
+         },
+         {
+          "label": "Two or More Races",
+          "value": "7"
+         },
+         {
+          "label": "Native Hawaiian or Other Pacific Islander",
+          "value": "6"
+         },
+         {
+          "label": "White",
+          "value": "5"
+         },
+         {
+          "label": "Hispanic or Latino",
+          "value": "4"
+         },
+         {
+          "label": "Black or African American",
+          "value": "3"
+         },
+         {
+          "label": "Asian",
+          "value": "2"
+         },
+         {
+          "label": "American Indian or Alaskan Native",
+          "value": "1"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "required": false,
+      "label": "Gender",
+      "fields": [
+       {
+        "name": "gender",
+        "type": "multi_value_single_select",
+        "values": [
+         {
+          "label": "Decline To Self Identify",
+          "value": "3"
+         },
+         {
+          "label": "Female",
+          "value": "2"
+         },
+         {
+          "label": "Male",
+          "value": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "description": "&lt;h3&gt;&lt;strong&gt;Voluntary Self-Identification&lt;/strong&gt;&lt;/h3&gt;&lt;br/&gt;&lt;p&gt;For government reporting purposes, we ask candidates to respond to the below self-identification survey.\nCompletion of the form is entirely voluntary. Whatever your decision, it will not be considered in the hiring\nprocess or thereafter. Any information that you do provide will be recorded and maintained in a\nconfidential file.&lt;/p&gt;\n\n&lt;p&gt;As set forth in Mozilla’s Equal Employment Opportunity policy,\nwe do not discriminate on the basis of any protected group status under any applicable law.&lt;/p&gt;\n"
+   }
+  ],
+  "demographic_questions": null,
+  "questions": [
+   {
+    "description": null,
+    "label": "First Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "first_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Last Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "last_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Preferred First Name",
+    "required": false,
+    "fields": [
+     {
+      "name": "preferred_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Email",
+    "required": true,
+    "fields": [
+     {
+      "name": "email",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Phone",
+    "required": false,
+    "fields": [
+     {
+      "name": "phone",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Resume/CV",
+    "required": true,
+    "fields": [
+     {
+      "name": "resume",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "resume_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Cover Letter",
+    "required": false,
+    "fields": [
+     {
+      "name": "cover_letter",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "cover_letter_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "LinkedIn Profile",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69507051",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Website",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_69507052",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Are you authorized to work lawfully in the country to which you are applying for Mozilla",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69507053",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Do you now or in the future require sponsorship (Skip this question if you are applying to work in Canada or the UK)",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69507054",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Primary work location country",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69507055",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "How many years of professional experience do you have diagnosing WebCompat bugs?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69507056",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "0-1",
+        "value": 753793775
+       },
+       {
+        "label": "2-3",
+        "value": 753793776
+       },
+       {
+        "label": "4-5",
+        "value": 754759876
+       },
+       {
+        "label": "5+",
+        "value": 754759877
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "What is your experience with browser devtools and cross-browser diagnosis?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_69507058",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   }
+  ],
+  "location_questions": [
+   {
+    "description": null,
+    "label": "Longitude",
+    "required": true,
+    "fields": [
+     {
+      "name": "longitude",
+      "type": "input_hidden",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Latitude",
+    "required": true,
+    "fields": [
+     {
+      "name": "latitude",
+      "type": "input_hidden",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Location",
+    "required": true,
+    "fields": [
+     {
+      "name": "location",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   }
+  ]
+ }
+}

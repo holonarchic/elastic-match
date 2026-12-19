@@ -30,7 +30,7 @@ queued -> read form -> resolve answers -> ready -> fill -> submit -> submitted
 | Situation | What the run does |
 |---|---|
 | Optional question, no known answer | Leaves it blank, never parks |
-| Required written answer | Generates it, submits without review, lists it in the digest |
+| Required written answer | The `answer-writer` subagent writes it from the brand inventory; submitted without review, lists it in the digest |
 | Required fact, no direct answer | Tries everything first: brand, bank, an answer that follows from them, then a neutral option the form offers ("Prefer not to say", "Other", "N/A"). Parks only when none of these exists; facts are never guessed |
 | Bot check | Waits for it to clear and retries once in a fresh tab. If it's still there, leaves that window open, notifies the owner and carries on with the next application. Parked if not cleared by the end of the run |
 | Channel not switched on | Never picked up; stays queued for the owner to submit by hand |
@@ -56,7 +56,7 @@ Checked live 2026-12-18 without filling anything (Mercury, Affirm, Remarcable): 
 | A | `elastic_match/forms/` (`greenhouse.py`, `ashby.py`, `lever.py`) | Reads a post's form into one shape: question ID, label, type, options, required. A missing posting marks the application closed |
 | B | `brand/answers.yaml` (git-ignored) | The owner's standing answers, each with an ID and the question wordings it covers. Owner-approved, like the brand |
 | C | `elastic_match/answers.py` | Fills each question from the brand or the answer bank by rule. Leftovers go to a small `form-matcher` subagent that may only pick an existing answer ID or a listed option, never write one (same idea as decision 31) |
-| D | Written answers | Generate written answers, save them per application, and reuse them when the same employer asks the same thing. |
+| D | Written answers | The `answer-writer` subagent writes them from the brand inventory (Python never calls a model, decision 11). Code saves them per application, and reuses them when the same employer asks the same thing. |
 | E | `elastic_match/submit.py` | Playwright fills the form, attaches the PDF, reads the fields back and compares, takes a screenshot. `fill` stops there; `submit` clicks and waits for the confirmation page |
 | F | Channel switch (ELM-62) | `[autoapply] channels` in settings. The owner listing a channel is its standing permission; `submit` refuses any other. Each submission records the channel |
 | G | `python -m elastic_match.submit run` + digest | Works through the queue unattended, one application at a time, and prints counts and parked reasons |
@@ -91,7 +91,7 @@ per_employer = 2         # open auto-queued applications per employer
 ## 4. Data changes
 
 - `applications.status` gains `ready`, `parked` (with `parked_reason`), `submitting`, `unconfirmed`, `closed`; `apply.state` and the funnel report follow.
-- New `application_answers`: application, question, answer, where it came from (brand, bank, matcher, infill, owner). This also feeds MVP 5.
+- New `application_answers`: application, question, answer, where it came from (brand, bank, matcher, written, neutral, owner, blank, missing). This also feeds MVP 5.
 - `applications` gains `origin` (`manual` / `match`) and `match_score`, the score it was queued on.
 
 ## 5. Build order
@@ -150,7 +150,7 @@ base --+-- A matching --------+
 | **Base** (main session) | Everything two silos would both need to touch: new columns and tables, the shared types below, the `[autoapply]` settings, the `Session` parameter, saved copies of the 25 real forms | `db.py`, `config/settings.toml`, `sources/_browser.py`, `forms/__init__.py`, `tests/fixtures/forms/` | Existing tests pass |
 | **A. Matching** (`silo/rescore`) | Re-reads posts whose score is from an older brand; keeps the old score until the new one lands | `rank.py`, `post-ranker.md`, `test_matching.py` | Changing the brand makes exactly the out-of-date posts pullable |
 | **B. Queue** (`silo/queue`) | New statuses, manual picks first, `autoqueue`, limits, funnel report | `apply.py`, `status.py`, `test_apply.py`, `test_funnel.py` | Order, limit and mid-run pick tests pass; both switches off means no change from today |
-| **C. Forms and answers** (`silo/answers`) | Greenhouse and Ashby form readers, answer bank, matching rules, `form-matcher` agent, written answers, the fill-in file for the owner | `forms/greenhouse.py`, `forms/ashby.py`, `answers.py`, `.claude/agents/form-matcher.md`, their tests | All 25 saved forms resolve or list exactly what's missing |
+| **C. Forms and answers** (`silo/answers`) | Greenhouse and Ashby form readers, answer bank, matching rules, `form-matcher` and `answer-writer` agents, the fill-in file for the owner | `forms/greenhouse.py`, `forms/ashby.py`, `answers.py`, `.claude/agents/form-matcher.md`, `.claude/agents/answer-writer.md`, their tests | All 25 saved forms resolve or list exactly what's missing |
 | **D. Filler** (`silo/filler`) | Fills one application in the browser, reads it back, submits, recognizes confirmation and bot checks | `submit.py`, `test_submit.py`, local test pages | Local pages cover filled, confirmed, unconfirmed, crash after click and bot check |
 | **Join** (main session) | The unattended run and its digest, resume tailoring for queued posts, coordinator skill, decisions and spec | `autoapply.py`, `coordinator/SKILL.md`, `docs/` | One live form per system filled and **not** submitted |
 

@@ -1,0 +1,402 @@
+{
+ "ats": "greenhouse",
+ "board_key": "sonypicturesimageworks",
+ "url": "https://job-boards.greenhouse.io/sonypicturesimageworks/jobs/8207682003",
+ "http_status": 200,
+ "payload": {
+  "absolute_url": "https://job-boards.greenhouse.io/sonypicturesimageworks/jobs/8207682003",
+  "data_compliance": [
+   {
+    "type": "gdpr",
+    "requires_consent": false,
+    "requires_processing_consent": false,
+    "requires_retention_consent": false,
+    "retention_period": null,
+    "demographic_data_consent_applies": false
+   }
+  ],
+  "education": "education_optional",
+  "internal_job_id": 6058181003,
+  "location": {
+   "name": "Vancouver, British Columbia, Canada"
+  },
+  "metadata": null,
+  "id": 8207682003,
+  "updated_at": "2026-11-17T16:19:59-05:00",
+  "requisition_id": "828",
+  "title": "Infrastructure - Intermediate Software Engineer ",
+  "company_name": "Sony Pictures Imageworks",
+  "first_published": "2026-11-17T16:19:59-05:00",
+  "language": "en",
+  "application_deadline": null,
+  "departments": [
+   {
+    "id": 4028239003,
+    "name": "Development",
+    "child_ids": [
+     4161992003,
+     4028241003,
+     4028240003,
+     4028242003,
+     4028245003,
+     4028243003,
+     4028244003,
+     4028246003
+    ],
+    "parent_id": null
+   }
+  ],
+  "offices": [
+   {
+    "id": 4014735003,
+    "name": "Vancouver, BC",
+    "location": "Vancouver, British Columbia, Canada",
+    "child_ids": [],
+    "parent_id": 4014734003
+   }
+  ],
+  "ai_disclaimer": null,
+  "include_ai_disclaimer": null,
+  "ai_opt_out_request_url": null,
+  "compliance": null,
+  "demographic_questions": null,
+  "questions": [
+   {
+    "description": null,
+    "label": "First Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "first_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Last Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "last_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Preferred First Name",
+    "required": false,
+    "fields": [
+     {
+      "name": "preferred_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Email",
+    "required": true,
+    "fields": [
+     {
+      "name": "email",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Phone",
+    "required": false,
+    "fields": [
+     {
+      "name": "phone",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Resume/CV",
+    "required": true,
+    "fields": [
+     {
+      "name": "resume",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "resume_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Cover Letter",
+    "required": false,
+    "fields": [
+     {
+      "name": "cover_letter",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "cover_letter_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "LinkedIn Profile",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459982003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Website",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459983003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Eligibility to work in Canada",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459984003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "I can lawfully work in Canada",
+        "value": 173741184003
+       },
+       {
+        "label": "I do not have a work permit",
+        "value": 173741185003
+       },
+       {
+        "label": "I have an open work permit",
+        "value": 173741186003
+       },
+       {
+        "label": "I will need a work permit",
+        "value": 173741187003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "If you have an open work permit, when does it expire? (please provide date)",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459985003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "How do hear about us?",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459986003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Facebook",
+        "value": 173741188003
+       },
+       {
+        "label": "Imageworks Career Site",
+        "value": 173741189003
+       },
+       {
+        "label": "Industry Event",
+        "value": 173741190003
+       },
+       {
+        "label": "Internal",
+        "value": 173741191003
+       },
+       {
+        "label": "Job Board - Creative Planet",
+        "value": 173741192003
+       },
+       {
+        "label": "Job Board - Indeed",
+        "value": 173741193003
+       },
+       {
+        "label": "Job Board - Other",
+        "value": 173741194003
+       },
+       {
+        "label": "LinkedIn",
+        "value": 173741195003
+       },
+       {
+        "label": "Outside Referral",
+        "value": 173741196003
+       },
+       {
+        "label": "Other",
+        "value": 173741197003
+       },
+       {
+        "label": "Past Employee",
+        "value": 173741198003
+       },
+       {
+        "label": "Social Network - Other",
+        "value": 173741199003
+       },
+       {
+        "label": "Imageworks Employee Referral",
+        "value": 173741200003
+       },
+       {
+        "label": "Twitter",
+        "value": 173741201003
+       },
+       {
+        "label": "University Relations",
+        "value": 173741202003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Were you ever employed by SPE or one of its Sony Affiliates?\n",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_35459987003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Where do you currently reside?",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459988003[]",
+      "type": "multi_value_multi_select",
+      "values": [
+       {
+        "label": "I live in BC",
+        "value": 173741203003
+       },
+       {
+        "label": "I live in QC",
+        "value": 173741204003
+       },
+       {
+        "label": "I do not live in BC or QC",
+        "value": 173741205003
+       },
+       {
+        "label": "I live outside of CAN",
+        "value": 173741206003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Eligibility to work in Canada",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459989003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "I can lawfully work in Canada",
+        "value": 173741207003
+       },
+       {
+        "label": "I do not have a work permit",
+        "value": 173741208003
+       },
+       {
+        "label": "I have an open work permit",
+        "value": 173741209003
+       },
+       {
+        "label": "I will need a work permit",
+        "value": 173741210003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "If you have an open work permit, when does it expire? (please provide date)",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459990003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "When are you available to work? (Please provide earliest date)",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_35459991003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   }
+  ],
+  "location_questions": []
+ }
+}

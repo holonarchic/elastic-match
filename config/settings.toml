@@ -25,3 +25,14 @@ template = "sheets"     # the template used when a selection doesn't name one
 delegate_user_browser_authority = true  # launch the browser as the owner would use it: AutomationControlled off, navigator.webdriver false; Chromium sends its own UA (owner's call, decision 6)
 challenge_wait_s = 300  # how long a run waits for the owner to clear a security check or sign-in wall in the window
 nav_retries = 2         # extra tries, with backoff, for a navigation that times out
+
+# Auto-apply (docs/autoapply-plan.md). Everything is off until the owner turns it on.
+[autoapply]
+enabled = false         # fill and submit queued applications in the channels below
+channels = []           # e.g. ["greenhouse", "ashby"]; listing a channel is the owner's standing permission for it
+autoqueue = false       # also queue posts by match score, behind the owner's own picks; off = manual picks only
+min_score = 70          # LLM fit score a post needs to be auto-queued
+daily_limit = 10        # submissions per day; manual picks count towards it
+per_employer = 2        # open auto-queued applications per employer; manual picks aren't held to it
+delegate_user_browser_authority = false  # as in [browser], for the applying browser only: false = plain Chromium
+challenge_wait_s = 60   # how long a bot check gets to clear on its own, before and after the one retry

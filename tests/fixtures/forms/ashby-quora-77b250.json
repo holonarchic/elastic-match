@@ -1,0 +1,772 @@
+{
+ "ats": "ashby",
+ "board_key": "quora",
+ "url": "https://jobs.ashbyhq.com/quora/cf34f80e-fe5c-454d-bc9a-4c59993ffda0/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": {
+    "id": "cf34f80e-fe5c-454d-bc9a-4c59993ffda0",
+    "title": "Software Engineer New Grad, Machine Learning Platform - Quora (Remote)",
+    "applicationForm": {
+     "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769",
+     "sections": [
+      {
+       "title": "Personal Information",
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769__systemfield_name",
+         "field": {
+          "id": "2f92ce8d-5ef2-452f-a2c3-b0c77ba748ad",
+          "path": "_systemfield_name",
+          "humanReadablePath": "Name",
+          "title": "Full Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769__systemfield_email",
+         "field": {
+          "id": "eea48f08-1b91-4d0d-8e06-192a84970b07",
+          "path": "_systemfield_email",
+          "humanReadablePath": "Email",
+          "title": "Email",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Email",
+          "__autoSerializationID": "EmailField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_9705675e-9ba8-460e-9b3b-b605b20ba2e8",
+         "field": {
+          "id": "9705675e-9ba8-460e-9b3b-b605b20ba2e8",
+          "path": "9705675e-9ba8-460e-9b3b-b605b20ba2e8",
+          "humanReadablePath": "",
+          "title": "Phone",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Phone",
+          "__autoSerializationID": "PhoneField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769__systemfield_location",
+         "field": {
+          "id": "dae3b99a-3307-49f9-869a-b42f2a8d9781",
+          "path": "_systemfield_location",
+          "humanReadablePath": "Location",
+          "title": "Location",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Location",
+          "locationTypes": [
+           "Country",
+           "Region",
+           "City"
+          ],
+          "__autoSerializationID": "LocationField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p>City, State, and Country</p>",
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769__systemfield_education_history",
+         "field": {
+          "id": "29d97d9b-4e7f-493a-879e-a0f0735b79c6",
+          "path": "_systemfield_education_history",
+          "humanReadablePath": "Education History",
+          "title": "School Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "EducationHistory",
+          "schoolName": "required",
+          "degree": "excluded",
+          "major": "excluded",
+          "startDate": "excluded",
+          "endDate": "excluded",
+          "isRepeatable": false,
+          "minRepeat": 1,
+          "__autoSerializationID": "EducationHistoryField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em><strong>For most recent or in progress degree.</strong></em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_afd00154-aec1-4189-b93e-d7c44c91e32b",
+         "field": {
+          "id": "afd00154-aec1-4189-b93e-d7c44c91e32b",
+          "path": "afd00154-aec1-4189-b93e-d7c44c91e32b",
+          "humanReadablePath": "",
+          "title": "Degree",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Associate Degree",
+            "value": "Associate Degree"
+           },
+           {
+            "label": "Bachelor's Degree",
+            "value": "Bachelor's Degree",
+            "isArchived": false
+           },
+           {
+            "label": "Master's Degree",
+            "value": "Master's Degree",
+            "isArchived": false
+           },
+           {
+            "label": "Phd",
+            "value": "Phd",
+            "isArchived": false
+           },
+           {
+            "label": "Other",
+            "value": "Other",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em><strong>For most recent or in progress degree.</strong></em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_1c41c3f4-a112-48f4-9283-9f0679de9435",
+         "field": {
+          "id": "1c41c3f4-a112-48f4-9283-9f0679de9435",
+          "path": "1c41c3f4-a112-48f4-9283-9f0679de9435",
+          "humanReadablePath": "",
+          "title": "Discipline/Field of Study",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em><strong>For most recent or in progress degree.</strong></em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_8f793370-27a5-494f-af05-9ba90133e63f",
+         "field": {
+          "id": "8f793370-27a5-494f-af05-9ba90133e63f",
+          "path": "8f793370-27a5-494f-af05-9ba90133e63f",
+          "humanReadablePath": "",
+          "title": "Graduation Date or Anticipated Graduation Date",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Date",
+          "__autoSerializationID": "DateField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em><strong>For most recent or in progress degree.</strong></em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_a00fd889-3f97-42f6-9ae7-fa226e41f081",
+         "field": {
+          "id": "a00fd889-3f97-42f6-9ae7-fa226e41f081",
+          "path": "a00fd889-3f97-42f6-9ae7-fa226e41f081",
+          "humanReadablePath": "",
+          "title": "LinkedIn Profile",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769__systemfield_resume",
+         "field": {
+          "id": "bf359749-2ca8-4f4c-8fa3-2f1d6beb035d",
+          "path": "_systemfield_resume",
+          "humanReadablePath": "Resume",
+          "title": "Resume",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_f79f246d-b686-44ff-a329-b3280d15bd8a",
+         "field": {
+          "id": "f79f246d-b686-44ff-a329-b3280d15bd8a",
+          "path": "f79f246d-b686-44ff-a329-b3280d15bd8a",
+          "humanReadablePath": "",
+          "title": "Cover Letter",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      },
+      {
+       "title": "Application Questions",
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_837824f2-9bbb-4258-a38c-b3968676fbd4",
+         "field": {
+          "id": "837824f2-9bbb-4258-a38c-b3968676fbd4",
+          "path": "837824f2-9bbb-4258-a38c-b3968676fbd4",
+          "humanReadablePath": "",
+          "title": "I understand that all employees for this position will be expected to be available for meetings and impromptu communication during Quora's “coordination hours” (Mon-Fri, 9am-3pm Pacific Time).",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_75767f7c-7724-4ccd-ac73-e4d63129edf8",
+         "field": {
+          "id": "f9d80f2f-ff1a-479f-a8f4-38e412db6f22",
+          "path": "75767f7c-7724-4ccd-ac73-e4d63129edf8",
+          "humanReadablePath": "",
+          "title": "Briefly describe how you use Quora’s products today, and/or any feedback you have for the Quora or Poe product.",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_e6dab914-039d-4215-a518-5e3996bd2e93",
+         "field": {
+          "id": "a304ffc8-40e8-48cf-925b-431d110072fb",
+          "path": "e6dab914-039d-4215-a518-5e3996bd2e93",
+          "humanReadablePath": "",
+          "title": "Please select all of the following you may be interested in working on:",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "MultiValueSelect",
+          "selectableValues": [
+           {
+            "label": "Full-stack user-facing product development",
+            "value": "Full-stack user-facing product development"
+           },
+           {
+            "label": "Machine learning applications",
+            "value": "Machine learning applications",
+            "isArchived": false
+           },
+           {
+            "label": "Machine learning frameworks/infrastructure",
+            "value": "Machine learning frameworks/infrastructure",
+            "isArchived": false
+           },
+           {
+            "label": "Internal tools and/or infrastructure",
+            "value": "Internal tools and/or infrastructure",
+            "isArchived": false
+           },
+           {
+            "label": "Mobile development",
+            "value": "Mobile development",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "MultiValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_3392184a-05c3-47cb-9ea9-57965ffbcfa4",
+         "field": {
+          "id": "eeb15506-c6db-4028-ade7-82db19c1f9d8",
+          "path": "3392184a-05c3-47cb-9ea9-57965ffbcfa4",
+          "humanReadablePath": "",
+          "title": "Please select your top preference.",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Full-stack user-facing product development",
+            "value": "Full-stack user-facing product development"
+           },
+           {
+            "label": "Machine learning applications",
+            "value": "Machine learning applications",
+            "isArchived": false
+           },
+           {
+            "label": "Machine learning frameworks/infrastructure",
+            "value": "Machine learning frameworks/infrastructure",
+            "isArchived": false
+           },
+           {
+            "label": "Internal tools and/or infrastructure",
+            "value": "Internal tools and/or infrastructure",
+            "isArchived": false
+           },
+           {
+            "label": "Mobile development",
+            "value": "Mobile development",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_e346280f-9ab8-4fb8-b12a-9f8ee9bbcb22",
+         "field": {
+          "id": "e346280f-9ab8-4fb8-b12a-9f8ee9bbcb22",
+          "path": "e346280f-9ab8-4fb8-b12a-9f8ee9bbcb22",
+          "humanReadablePath": "",
+          "title": "This role is about the infrastructure ML models run on — distributed systems, GPU serving, and developer tooling — working alongside the ML engineers who train the models, rather than training models yourself. Pick one project (coursework, internship, personal, or open source) and tell us in 200 words or less:  what you built, what you owned or decided, a tradeoff you wrestled with, and what you learned.",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_9f02feac-df8f-4dbc-ad20-9348187cc68d",
+         "field": {
+          "id": "9f02feac-df8f-4dbc-ad20-9348187cc68d",
+          "path": "9f02feac-df8f-4dbc-ad20-9348187cc68d",
+          "humanReadablePath": "",
+          "title": "What is your preferred programming language for your interviews (you can change this later)?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "C++",
+            "value": "C++"
+           },
+           {
+            "label": "Java",
+            "value": "Java"
+           },
+           {
+            "label": "Python",
+            "value": "Python"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_7ab6bff0-b272-4e4c-97a4-0a1dcecb79c2",
+         "field": {
+          "id": "7ab6bff0-b272-4e4c-97a4-0a1dcecb79c2",
+          "path": "7ab6bff0-b272-4e4c-97a4-0a1dcecb79c2",
+          "humanReadablePath": "",
+          "title": "In which of the following employment eligible countries (https://www.careers.quora.com/eligible-countries) are you seeking to work, if hired?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Canada",
+            "value": "Canada"
+           },
+           {
+            "label": "United States",
+            "value": "United States"
+           },
+           {
+            "label": "Other",
+            "value": "Other"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_470fa938-78db-47d7-8a33-4dc65e49e7d4",
+         "field": {
+          "id": "470fa938-78db-47d7-8a33-4dc65e49e7d4",
+          "path": "470fa938-78db-47d7-8a33-4dc65e49e7d4",
+          "humanReadablePath": "",
+          "title": "If you selected \"Other\", please provide additional information.",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_418ac47e-8f18-4722-84e1-6588306a8056",
+         "field": {
+          "id": "418ac47e-8f18-4722-84e1-6588306a8056",
+          "path": "418ac47e-8f18-4722-84e1-6588306a8056",
+          "humanReadablePath": "",
+          "title": "Are you legally authorized to work in that country?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_5a74dfd0-6b7a-4b12-9170-a46e43452e99",
+         "field": {
+          "id": "5a74dfd0-6b7a-4b12-9170-a46e43452e99",
+          "path": "5a74dfd0-6b7a-4b12-9170-a46e43452e99",
+          "humanReadablePath": "",
+          "title": "Will you now or in the future require sponsorship for employment visa status?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_26b5cea0-f193-45cb-ab5f-5aa94ddb4112",
+         "field": {
+          "id": "26b5cea0-f193-45cb-ab5f-5aa94ddb4112",
+          "path": "26b5cea0-f193-45cb-ab5f-5aa94ddb4112",
+          "humanReadablePath": "",
+          "title": "How did you find out about this opportunity?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_5e9ae9f1-8b2e-48da-91de-578818a5af45",
+         "field": {
+          "id": "5e9ae9f1-8b2e-48da-91de-578818a5af45",
+          "path": "5e9ae9f1-8b2e-48da-91de-578818a5af45",
+          "humanReadablePath": "",
+          "title": "Any additional information you'd like to share?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      },
+      {
+       "title": "Voluntary Equal Employment Opportunity Information",
+       "descriptionHtml": "<p>Quora is proud to be an equal opportunity employer that values diversity. We do not discriminate on the basis of race, religion, color, national origin, gender, sexual orientation, age, marital status, veteran status, or disability status.<br /><br />In this section we will ask for questions to self-identify your gender, race/ethnicity, veteran &amp; disability status. For government reporting purposes, we ask candidates to respond to these self-identification questions. Completion of this section is entirely <strong>voluntary</strong>. Whatever your decision, it will not be considered in the hiring process or thereafter. Quora cares about your privacy and protecting your data. Any information that you provide will be recorded and maintained in a confidential file. Please see our Job Applicant Privacy Notice <a target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://www.careers.quora.com/applicant-privacy-notice\">https://www.careers.quora.com/applicant-privacy-notice</a>.</p>",
+       "fieldEntries": [
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_c4f7137b-42c3-4cfc-979b-3d3dd8384bb7",
+         "field": {
+          "id": "c4f7137b-42c3-4cfc-979b-3d3dd8384bb7",
+          "path": "c4f7137b-42c3-4cfc-979b-3d3dd8384bb7",
+          "humanReadablePath": "",
+          "title": "How would you describe your gender identity?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Male",
+            "value": "Male"
+           },
+           {
+            "label": "Female",
+            "value": "Female"
+           },
+           {
+            "label": "Non Binary",
+            "value": "Non Binary"
+           },
+           {
+            "label": "Other",
+            "value": "Other"
+           },
+           {
+            "label": "I prefer not to say",
+            "value": "I prefer not to say"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_5276bdde-c2d4-463c-8747-c88e17857f4f",
+         "field": {
+          "id": "5276bdde-c2d4-463c-8747-c88e17857f4f",
+          "path": "5276bdde-c2d4-463c-8747-c88e17857f4f",
+          "humanReadablePath": "",
+          "title": "What race and/or ethnic identities do you identify with? (please select all that apply)",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "MultiValueSelect",
+          "selectableValues": [
+           {
+            "label": "American Indian or Alaskan Native",
+            "value": "American Indian or Alaskan Native"
+           },
+           {
+            "label": "Black of African or African-American descent",
+            "value": "Black of African or African-American descent"
+           },
+           {
+            "label": "East Asian",
+            "value": "East Asian"
+           },
+           {
+            "label": "Hispanic or Latinx",
+            "value": "Hispanic or Latinx"
+           },
+           {
+            "label": "Middle Eastern or North African",
+            "value": "Middle Eastern or North African"
+           },
+           {
+            "label": "Native Hawaiian or Other Pacific Islander",
+            "value": "Native Hawaiian or Other Pacific Islander"
+           },
+           {
+            "label": "South Asian",
+            "value": "South Asian"
+           },
+           {
+            "label": "Southeast Asian",
+            "value": "Southeast Asian"
+           },
+           {
+            "label": "White or Caucasian",
+            "value": "White or Caucasian"
+           },
+           {
+            "label": "My ethnicity is not listed",
+            "value": "My ethnicity is not listed"
+           },
+           {
+            "label": "I prefer not to say",
+            "value": "I prefer not to say"
+           }
+          ],
+          "__autoSerializationID": "MultiValueSelectField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_09e9221e-82f5-4671-9760-6c0456f6b41d",
+         "field": {
+          "id": "09e9221e-82f5-4671-9760-6c0456f6b41d",
+          "path": "09e9221e-82f5-4671-9760-6c0456f6b41d",
+          "humanReadablePath": "",
+          "title": "US candidates only: Are you a veteran/have you served in the military?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Yes",
+            "value": "Yes"
+           },
+           {
+            "label": "No",
+            "value": "No"
+           },
+           {
+            "label": "Not applicable",
+            "value": "Not applicable"
+           },
+           {
+            "label": "I prefer not to say",
+            "value": "I prefer not to say"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "9a767e87-bd1d-488d-bcb8-e6a3e9e48769_7f78109d-0ac9-4b56-9c02-1cd09ea804e5",
+         "field": {
+          "id": "7f78109d-0ac9-4b56-9c02-1cd09ea804e5",
+          "path": "7f78109d-0ac9-4b56-9c02-1cd09ea804e5",
+          "humanReadablePath": "",
+          "title": "US candidates only: Do you live with a disability (as outlined in the Americans with Disabilities Act)?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Yes",
+            "value": "Yes"
+           },
+           {
+            "label": "No",
+            "value": "No"
+           },
+           {
+            "label": "Not applicable",
+            "value": "Not applicable"
+           },
+           {
+            "label": "I prefer not to say",
+            "value": "I prefer not to say"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,253 @@
+{
+ "ats": "ashby",
+ "board_key": "remarcable-inc",
+ "url": "https://jobs.ashbyhq.com/remarcable-inc/c1429908-55c0-4e0b-849c-00424ed89aa3/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": {
+    "id": "c1429908-55c0-4e0b-849c-00424ed89aa3",
+    "title": "Associate Analytics Engineer",
+    "applicationForm": {
+     "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f",
+     "sections": [
+      {
+       "title": null,
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f__systemfield_name",
+         "field": {
+          "id": "6e67b9b7-2283-44f6-ae72-d42b018111ac",
+          "path": "_systemfield_name",
+          "humanReadablePath": "Name",
+          "title": "Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f__systemfield_email",
+         "field": {
+          "id": "92bf9db6-5542-4975-8823-fec068183023",
+          "path": "_systemfield_email",
+          "humanReadablePath": "Email",
+          "title": "Email",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Email",
+          "__autoSerializationID": "EmailField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_91008654-1af2-4732-a562-4dd6aa283c10",
+         "field": {
+          "id": "91008654-1af2-4732-a562-4dd6aa283c10",
+          "path": "91008654-1af2-4732-a562-4dd6aa283c10",
+          "humanReadablePath": "",
+          "title": "Phone",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Phone",
+          "__autoSerializationID": "PhoneField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f__systemfield_resume",
+         "field": {
+          "id": "961d2241-7906-4dbf-90f4-679e42e3c78c",
+          "path": "_systemfield_resume",
+          "humanReadablePath": "Resume",
+          "title": "Resume",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_2948a6c4-a377-4e78-b5f0-16b7cfc53735",
+         "field": {
+          "id": "2948a6c4-a377-4e78-b5f0-16b7cfc53735",
+          "path": "2948a6c4-a377-4e78-b5f0-16b7cfc53735",
+          "humanReadablePath": "",
+          "title": "Cover Letter",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_43610fd6-390e-4ef5-a250-376c39ffc0d2",
+         "field": {
+          "id": "43610fd6-390e-4ef5-a250-376c39ffc0d2",
+          "path": "43610fd6-390e-4ef5-a250-376c39ffc0d2",
+          "humanReadablePath": "",
+          "title": "Location",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Location",
+          "locationTypes": [
+           "City"
+          ],
+          "__autoSerializationID": "LocationField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em>Where do you currently reside? </em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_ded45af7-8a6a-4101-b1f8-785f649f7a84",
+         "field": {
+          "id": "ded45af7-8a6a-4101-b1f8-785f649f7a84",
+          "path": "ded45af7-8a6a-4101-b1f8-785f649f7a84",
+          "humanReadablePath": "",
+          "title": "Are you legally authorized to work in Canada without requiring employer-sponsored visa support?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_a4938ff6-fb38-4abf-b72a-146263e7ce75",
+         "field": {
+          "id": "8ab56d68-c858-4a87-ab2a-2c623da68ccd",
+          "path": "a4938ff6-fb38-4abf-b72a-146263e7ce75",
+          "humanReadablePath": "",
+          "title": "Are you based in the Metro Vancouver region and willing to work at our Downtown office (333 Seymour)? (3-5 days per week)",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Yes, I live in Metro Vancouver and I'm willing to commute to the Downtown Office 3-5 days per week.",
+            "value": "Yes, I live in Metro Vancouver and I'm willing to commute to the Downtown Office 3-5 days per week."
+           },
+           {
+            "label": "No, I do not live in Metro Vancouver but I am willing to relocate and work in-office.",
+            "value": "No, I do not live in Metro Vancouver but I am willing to relocate and work in-office.",
+            "isArchived": false
+           },
+           {
+            "label": "I do not live in Vancouver and unable to work from the office.",
+            "value": "I do not live in Vancouver and unable to work from the office.",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_2596e7a2-9c26-4d27-8fa8-4bbb59bfc8ec",
+         "field": {
+          "id": "2596e7a2-9c26-4d27-8fa8-4bbb59bfc8ec",
+          "path": "2596e7a2-9c26-4d27-8fa8-4bbb59bfc8ec",
+          "humanReadablePath": "",
+          "title": "Are you able to travel to the US for training or meetings?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_290a286d-abb1-43cb-92a2-4a6548c283b6",
+         "field": {
+          "id": "41c17f6d-2945-478f-830b-dff44f237bc0",
+          "path": "290a286d-abb1-43cb-92a2-4a6548c283b6",
+          "humanReadablePath": "",
+          "title": "Imagine a supplier sends a messy spreadsheet or CSV with duplicate rows, missing fields, and inconsistent formatting. How would you clean and deduplicate that data using SQL, and when would you use Python first?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "fc4c5154-02b7-4307-ae3e-1dd258c9249f_cef316b1-4157-4493-ba0d-3b42176d7ecd",
+         "field": {
+          "id": "874322d5-cba0-462b-9951-f5462074c7f5",
+          "path": "cef316b1-4157-4493-ba0d-3b42176d7ecd",
+          "humanReadablePath": "",
+          "title": "Before building a dbt table that powers a dashboard for product usage, ARR, or NRR, how would you align with product or operations teammates on how the metric should be defined, and how would you double-check your numbers before sharing them?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

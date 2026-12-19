@@ -1,0 +1,312 @@
+{
+ "ats": "ashby",
+ "board_key": "remarcable-inc",
+ "url": "https://jobs.ashbyhq.com/remarcable-inc/5bfa7f44-3c5d-4841-b8d7-d385b03bbc0c/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": {
+    "id": "5bfa7f44-3c5d-4841-b8d7-d385b03bbc0c",
+    "title": "AI Engineer",
+    "applicationForm": {
+     "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2",
+     "sections": [
+      {
+       "title": null,
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2__systemfield_name",
+         "field": {
+          "id": "5e709668-0b75-40fa-b85e-e1927fa0703d",
+          "path": "_systemfield_name",
+          "humanReadablePath": "Name",
+          "title": "Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2__systemfield_email",
+         "field": {
+          "id": "b36fc3b7-8417-449c-9a97-27da4d07a9fb",
+          "path": "_systemfield_email",
+          "humanReadablePath": "Email",
+          "title": "Email",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Email",
+          "__autoSerializationID": "EmailField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_481efe84-cede-466e-83de-8e1963956ece",
+         "field": {
+          "id": "481efe84-cede-466e-83de-8e1963956ece",
+          "path": "481efe84-cede-466e-83de-8e1963956ece",
+          "humanReadablePath": "",
+          "title": "Phone",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Phone",
+          "__autoSerializationID": "PhoneField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2__systemfield_resume",
+         "field": {
+          "id": "8be3aaa9-0642-4a95-8f6d-a91dc03ae606",
+          "path": "_systemfield_resume",
+          "humanReadablePath": "Resume",
+          "title": "Resume",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_3f8809b8-1043-4fdc-9fbe-acd78ff64424",
+         "field": {
+          "id": "3f8809b8-1043-4fdc-9fbe-acd78ff64424",
+          "path": "3f8809b8-1043-4fdc-9fbe-acd78ff64424",
+          "humanReadablePath": "",
+          "title": "Cover Letter",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_1c4e0698-ce5e-43f5-b7e5-f206e396566c",
+         "field": {
+          "id": "1c4e0698-ce5e-43f5-b7e5-f206e396566c",
+          "path": "1c4e0698-ce5e-43f5-b7e5-f206e396566c",
+          "humanReadablePath": "",
+          "title": "Location",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Location",
+          "locationTypes": [
+           "City"
+          ],
+          "__autoSerializationID": "LocationField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em>Where do you currently reside? </em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_233f5371-ee56-4b02-8639-9877c1611e27",
+         "field": {
+          "id": "233f5371-ee56-4b02-8639-9877c1611e27",
+          "path": "233f5371-ee56-4b02-8639-9877c1611e27",
+          "humanReadablePath": "",
+          "title": "Recent Job Title",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_76829dff-6c53-45f6-a25d-aa3b91c99dd2",
+         "field": {
+          "id": "76829dff-6c53-45f6-a25d-aa3b91c99dd2",
+          "path": "76829dff-6c53-45f6-a25d-aa3b91c99dd2",
+          "humanReadablePath": "",
+          "title": "Recent Employer",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_d182a776-72b9-42f5-af30-79eabfb115eb",
+         "field": {
+          "id": "d182a776-72b9-42f5-af30-79eabfb115eb",
+          "path": "d182a776-72b9-42f5-af30-79eabfb115eb",
+          "humanReadablePath": "",
+          "title": "Are you legally authorized to work in Canada without requiring employer-sponsored visa support?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_8edfa67d-2925-4eed-98a9-3fad5e2b3732",
+         "field": {
+          "id": "8edfa67d-2925-4eed-98a9-3fad5e2b3732",
+          "path": "8edfa67d-2925-4eed-98a9-3fad5e2b3732",
+          "humanReadablePath": "",
+          "title": "Are you willing and able to commute to our office in Vancouver, BC (333 Seymour Street)?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_84a35f62-47f8-41be-b5d9-22df6dbaa555",
+         "field": {
+          "id": "84a35f62-47f8-41be-b5d9-22df6dbaa555",
+          "path": "84a35f62-47f8-41be-b5d9-22df6dbaa555",
+          "humanReadablePath": "",
+          "title": "Highest level of education",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "High school",
+            "value": "High school"
+           },
+           {
+            "label": "Associates / some college ",
+            "value": "Associates / some college "
+           },
+           {
+            "label": "Bachelors",
+            "value": "Bachelors"
+           },
+           {
+            "label": "Masters / Doctorate",
+            "value": "Masters / Doctorate"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_c37f5d78-a44d-403d-a064-8c8d61d01524",
+         "field": {
+          "id": "9b40dcce-9b7d-4ca9-bfc6-43c7c10ad7b6",
+          "path": "c37f5d78-a44d-403d-a064-8c8d61d01524",
+          "humanReadablePath": "",
+          "title": "Briefly describe your experience building and shipping LLM or machine learning features to production (e.g., scale, model choices, and infrastructure).",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_f4d3293f-95d9-4a13-a139-969950e94afd",
+         "field": {
+          "id": "c9376a49-1ef2-4b7e-8a02-b007cbe6a87a",
+          "path": "f4d3293f-95d9-4a13-a139-969950e94afd",
+          "humanReadablePath": "",
+          "title": "Tell us about an AI feature or workflow you built from scratch and shipped to real users. What broke or struggled once it hit real-world data, and how did you fix it?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2521e870-d80a-4d36-972d-1ef9e424b5c2_1c8eaa56-a25a-4722-b139-4027c45a8cdd",
+         "field": {
+          "id": "c72f91ef-232e-4b70-b433-67f57c1388cd",
+          "path": "1c8eaa56-a25a-4722-b139-4027c45a8cdd",
+          "humanReadablePath": "",
+          "title": "How do you evaluated an AI feature before and after launch. How do you know if it is working well enough for users?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

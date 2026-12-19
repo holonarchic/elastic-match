@@ -1,0 +1,375 @@
+{
+ "ats": "ashby",
+ "board_key": "remarcable-inc",
+ "url": "https://jobs.ashbyhq.com/remarcable-inc/acdf01a7-f114-4c6f-8e1d-1e80b8fe599b/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": {
+    "id": "acdf01a7-f114-4c6f-8e1d-1e80b8fe599b",
+    "title": "Integration Engineer",
+    "applicationForm": {
+     "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5",
+     "sections": [
+      {
+       "title": null,
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5__systemfield_name",
+         "field": {
+          "id": "212629f5-6dc8-4c7a-ad57-18502878f2f1",
+          "path": "_systemfield_name",
+          "humanReadablePath": "Name",
+          "title": "Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5__systemfield_email",
+         "field": {
+          "id": "6287aec3-3af5-4dad-86ae-424b8ff0e1e6",
+          "path": "_systemfield_email",
+          "humanReadablePath": "Email",
+          "title": "Email",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Email",
+          "__autoSerializationID": "EmailField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_f2c65d67-0ee3-4fb6-96ff-4db25ae7f9d4",
+         "field": {
+          "id": "f2c65d67-0ee3-4fb6-96ff-4db25ae7f9d4",
+          "path": "f2c65d67-0ee3-4fb6-96ff-4db25ae7f9d4",
+          "humanReadablePath": "",
+          "title": "Phone",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Phone",
+          "__autoSerializationID": "PhoneField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5__systemfield_resume",
+         "field": {
+          "id": "e79959b2-eeaf-42d9-99c2-0feefac0a456",
+          "path": "_systemfield_resume",
+          "humanReadablePath": "Resume",
+          "title": "Resume",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_bb0d910e-8556-42a9-95c1-91648f1dfeac",
+         "field": {
+          "id": "bb0d910e-8556-42a9-95c1-91648f1dfeac",
+          "path": "bb0d910e-8556-42a9-95c1-91648f1dfeac",
+          "humanReadablePath": "",
+          "title": "Cover Letter",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_508f7311-5f2e-44d1-bde7-6443028f9062",
+         "field": {
+          "id": "508f7311-5f2e-44d1-bde7-6443028f9062",
+          "path": "508f7311-5f2e-44d1-bde7-6443028f9062",
+          "humanReadablePath": "",
+          "title": "Location",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Location",
+          "locationTypes": [
+           "City"
+          ],
+          "__autoSerializationID": "LocationField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p><em>Where do you currently reside? </em></p>",
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_ff4da473-4c19-4350-bd91-59a59058c5ae",
+         "field": {
+          "id": "ff4da473-4c19-4350-bd91-59a59058c5ae",
+          "path": "ff4da473-4c19-4350-bd91-59a59058c5ae",
+          "humanReadablePath": "",
+          "title": "Recent Job Title",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_814a1ae4-f70a-44c6-aeab-f2940473fca1",
+         "field": {
+          "id": "814a1ae4-f70a-44c6-aeab-f2940473fca1",
+          "path": "814a1ae4-f70a-44c6-aeab-f2940473fca1",
+          "humanReadablePath": "",
+          "title": "Recent Employer",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      },
+      {
+       "title": null,
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_35d66a1f-237c-47b3-aad2-e64c6cf157c4",
+         "field": {
+          "id": "35d66a1f-237c-47b3-aad2-e64c6cf157c4",
+          "path": "35d66a1f-237c-47b3-aad2-e64c6cf157c4",
+          "humanReadablePath": "",
+          "title": "Are you legally authorized to work in Canada?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_1b761ea8-33bb-4ccd-b445-557be45f6e00",
+         "field": {
+          "id": "1b761ea8-33bb-4ccd-b445-557be45f6e00",
+          "path": "1b761ea8-33bb-4ccd-b445-557be45f6e00",
+          "humanReadablePath": "",
+          "title": "Are you able to travel to the US for training or meetings?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_bc9ce145-c9f6-4dae-b39d-d1c5d8dd831b",
+         "field": {
+          "id": "bc9ce145-c9f6-4dae-b39d-d1c5d8dd831b",
+          "path": "bc9ce145-c9f6-4dae-b39d-d1c5d8dd831b",
+          "humanReadablePath": "",
+          "title": "Highest level of education",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "High School",
+            "value": "High School"
+           },
+           {
+            "label": "Associates / college ",
+            "value": "Associates / college "
+           },
+           {
+            "label": "Bachelors",
+            "value": "Bachelors"
+           },
+           {
+            "label": "Masters / Doctorate",
+            "value": "Masters / Doctorate"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_7bc8568a-2366-4510-a000-2ac23e751888",
+         "field": {
+          "id": "7bc8568a-2366-4510-a000-2ac23e751888",
+          "path": "7bc8568a-2366-4510-a000-2ac23e751888",
+          "humanReadablePath": "",
+          "title": "Please describe a recent project where you used Python and SQL to build, fix, or optimize a data pipeline or third-party integration. What was your specific approach, and what were the key technical challenges you resolved?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_1a4a6996-7382-4586-992b-ecc0fff6129c",
+         "field": {
+          "id": "1a4a6996-7382-4586-992b-ecc0fff6129c",
+          "path": "1a4a6996-7382-4586-992b-ecc0fff6129c",
+          "humanReadablePath": "",
+          "title": "How experienced are you with designing or maintaining RESTful APIs?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "No experience ",
+            "value": "No experience "
+           },
+           {
+            "label": "Limited experience (e.g. basic understanding, a small project, or a school project)",
+            "value": "Limited experience (e.g. basic understanding, a small project, or a school project)"
+           },
+           {
+            "label": "Moderate experience (e.g., designed/maintained a few APIs)",
+            "value": "Moderate experience (e.g., designed/maintained a few APIs)"
+           },
+           {
+            "label": "Significant experience (e.g., designed/maintained multiple APIs with various tools) ",
+            "value": "Significant experience (e.g., designed/maintained multiple APIs with various tools) "
+           },
+           {
+            "label": "Extensive experience (e.g., advanced understanding, optimized APIs with tools/frameworks) ",
+            "value": "Extensive experience (e.g., advanced understanding, optimized APIs with tools/frameworks) "
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_2ddaa8ca-2980-4a49-867c-0e7ff24262e2",
+         "field": {
+          "id": "3324c105-e27e-4d0b-b47e-16d92a6b6d43",
+          "path": "2ddaa8ca-2980-4a49-867c-0e7ff24262e2",
+          "humanReadablePath": "",
+          "title": "How do you approach translating a technical integration issue or fix into clear communication for non-technical team members or customer-facing teams? Give a short example.",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "d69ead60-27a1-4c8b-b52a-5d7e00ee0eb5_1886577f-5000-4065-b103-59637a5b1c2a",
+         "field": {
+          "id": "1886577f-5000-4065-b103-59637a5b1c2a",
+          "path": "1886577f-5000-4065-b103-59637a5b1c2a",
+          "humanReadablePath": "",
+          "title": "Are you based in the Metro Vancouver region and willing to work at our Downtown office  (333 Seymour)? (4-5 days per week)",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Yes, I live in Metro Vancouver and I'm willing to commute to the Downtown Office 4-5 days per week.",
+            "value": "Yes, I live in Metro Vancouver and I'm willing to commute to the Downtown Office 4-5 days per week."
+           },
+           {
+            "label": "No, I do not live in Metro Vancouver but I am willing to relocate and work in-office.",
+            "value": "No, I do not live in Metro Vancouver but I am willing to relocate and work in-office.",
+            "isArchived": false
+           },
+           {
+            "label": "I do not live in Vancouver/I am unable to work from the office. ",
+            "value": "I do not live in Vancouver/I am unable to work from the office. ",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

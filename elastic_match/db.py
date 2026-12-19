@@ -117,7 +117,8 @@ CREATE TABLE IF NOT EXISTS applications ( -- the core experiment record (elastic
     resume_variant_id TEXT REFERENCES variants(id), cover_variant_id TEXT REFERENCES variants(id),
     hypothesis_id TEXT REFERENCES hypotheses(id), arm TEXT,
     channel TEXT,                          -- where it is submitted: the ATS or site, e.g. greenhouse
-    status TEXT NOT NULL DEFAULT 'queued', -- queued | submitted | failed | withdrawn
+    status TEXT NOT NULL DEFAULT 'queued', -- queued | ready | parked | submitting | submitted | unconfirmed
+                                           -- | closed | failed | withdrawn (docs/autoapply-plan.md)
     queued_at TEXT NOT NULL, submitted_at TEXT, first_response_at TEXT, note TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS applications_post ON applications(post_id);
@@ -128,6 +129,20 @@ CREATE TABLE IF NOT EXISTS outcomes (     -- funnel events after submission
     at TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'manual', note TEXT
 );
 CREATE INDEX IF NOT EXISTS outcomes_app ON outcomes(application_id, at);
+CREATE TABLE IF NOT EXISTS application_forms (   -- the form as read, so filling needs no second read
+    application_id INTEGER PRIMARY KEY REFERENCES applications(id),
+    form TEXT NOT NULL,                    -- json: elastic_match.forms.Form.as_dict()
+    read_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS application_answers ( -- one row per question (value format: elastic_match/forms/__init__.py)
+    application_id INTEGER NOT NULL REFERENCES applications(id),
+    question_id TEXT NOT NULL, label TEXT NOT NULL,
+    value TEXT,                            -- json; NULL = left blank or missing
+    origin TEXT NOT NULL,                  -- brand | bank | matcher | written | neutral | owner | blank | missing
+    answer_id TEXT,                        -- the answer-bank entry used, if any
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (application_id, question_id)
+);
 
 -- Presence side (M7). Append-only audit of every public brand change: proposed -> approved -> applied.
 CREATE TABLE IF NOT EXISTS brand_changes (
@@ -247,7 +262,12 @@ def connect(path: Path | str | None = None, *, timeout: float = BUSY_TIMEOUT) ->
 # Columns added after the first schema: added in place so an existing data/elastic-match.db keeps working.
 _ADDED = {"posts": ("city TEXT", "region TEXT", "country TEXT", "locations TEXT", "hard_pass INTEGER", "hard_reason TEXT",
                    "rule_score REAL", "rank_score REAL"),
-          "fetch_runs": ("gone INTEGER",)}
+          "fetch_runs": ("gone INTEGER",),
+          "applications": ("origin TEXT NOT NULL DEFAULT 'manual'",   # manual (front of the line) | match
+                           "match_score REAL",                        # the LLM score it was auto-queued on
+                           "parked_reason TEXT",                      # missing_answer | bot_check | no_resume | fill_failed
+                           "attempted_at TEXT",                       # when `submitting` was set, before the click
+                           "evidence TEXT")}                          # screenshot of the confirmation, under data/
 
 
 def _migrate(conn) -> None:

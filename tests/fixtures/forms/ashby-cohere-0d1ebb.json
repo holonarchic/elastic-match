@@ -1,0 +1,257 @@
+{
+ "ats": "ashby",
+ "board_key": "cohere",
+ "url": "https://jobs.ashbyhq.com/cohere/556467eb-3dc8-46e2-b015-277872210997/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": {
+    "id": "556467eb-3dc8-46e2-b015-277872210997",
+    "title": "Forward Deployed Engineer, Sovereign AI",
+    "applicationForm": {
+     "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962",
+     "sections": [
+      {
+       "title": null,
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962__systemfield_name",
+         "field": {
+          "id": "fcaf5925-9b11-4f97-9403-2ae508bc3abf",
+          "path": "_systemfield_name",
+          "humanReadablePath": "Name",
+          "title": "Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962__systemfield_email",
+         "field": {
+          "id": "3bd2c1f1-c284-4738-a19a-766e120bf40e",
+          "path": "_systemfield_email",
+          "humanReadablePath": "Email",
+          "title": "Email",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Email",
+          "__autoSerializationID": "EmailField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962__systemfield_resume",
+         "field": {
+          "id": "80eadd8a-0f97-439b-aa2a-d2b549d19b38",
+          "path": "_systemfield_resume",
+          "humanReadablePath": "Resume",
+          "title": "Resume",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962__systemfield_location",
+         "field": {
+          "id": "eee7dc6f-1cc4-477b-a6a0-2d0bee9d8096",
+          "path": "_systemfield_location",
+          "humanReadablePath": "Location",
+          "title": "Location",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Location",
+          "locationTypes": [
+           "Country",
+           "Region",
+           "City"
+          ],
+          "__autoSerializationID": "LocationField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962_fcf0d7da-58e3-4998-b902-9722b709150b",
+         "field": {
+          "id": "fcf0d7da-58e3-4998-b902-9722b709150b",
+          "path": "fcf0d7da-58e3-4998-b902-9722b709150b",
+          "humanReadablePath": "",
+          "title": "LinkedIn",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962_f46a1a99-112e-4185-a4e4-432111b86207",
+         "field": {
+          "id": "4d3317ee-e980-42e5-a6e0-4bbb7a2edaa7",
+          "path": "f46a1a99-112e-4185-a4e4-432111b86207",
+          "humanReadablePath": "",
+          "title": "Do you have active Government of Canada security clearance?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962_8e4f47e3-7457-438d-bcbc-a4eac6961fc7",
+         "field": {
+          "id": "d3841953-6181-4f62-afe7-adadfdbb0ac2",
+          "path": "8e4f47e3-7457-438d-bcbc-a4eac6961fc7",
+          "humanReadablePath": "",
+          "title": "If you answered yes to the question above, what level of security clearance do you have?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "Secret",
+            "value": "Secret"
+           },
+           {
+            "label": "Top Secret",
+            "value": "Top Secret",
+            "isArchived": false
+           },
+           {
+            "label": "Other",
+            "value": "Other",
+            "isArchived": false
+           },
+           {
+            "label": "I do not have security clearance ",
+            "value": "I do not have security clearance ",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962_b2389368-f2d7-4448-9146-42659c3286ba",
+         "field": {
+          "id": "06a334cc-591a-4ad7-a000-89d4747e5f56",
+          "path": "b2389368-f2d7-4448-9146-42659c3286ba",
+          "humanReadablePath": "",
+          "title": "If you do not have a Top Secret security clearance, are you willing/eligible to apply?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Boolean",
+          "__autoSerializationID": "BooleanField"
+         },
+         "isRequired": true,
+         "descriptionHtml": "<p>If this does not apply to you, we would welcome an application to other roles on our careers site without this requirement. </p>",
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962_efa5995d-e8ad-4c06-b2ff-59813b58910d",
+         "field": {
+          "id": "0d8d28e0-db32-4558-9d2a-3dafd9f9a66f",
+          "path": "efa5995d-e8ad-4c06-b2ff-59813b58910d",
+          "humanReadablePath": "",
+          "title": "Are you currently based in Ottawa or open to relocation?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "I am based in Ottawa",
+            "value": "I am based in Ottawa"
+           },
+           {
+            "label": "I am not based in Ottawa, but open to relocation",
+            "value": "I am not based in Ottawa, but open to relocation",
+            "isArchived": false
+           },
+           {
+            "label": "I am not based in Ottawa, but located in Canada and open to travel",
+            "value": "I am not based in Ottawa, but located in Canada and open to travel",
+            "isArchived": false
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "6ec03828-61f2-49f3-9895-e76b6ee1c962_982ace93-fccc-40be-9090-a22d80e1da02",
+         "field": {
+          "id": "982ace93-fccc-40be-9090-a22d80e1da02",
+          "path": "982ace93-fccc-40be-9090-a22d80e1da02",
+          "humanReadablePath": "",
+          "title": "Tell us about your experience in client-facing roles and/or your experience with AI or agentic systems",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "LongText",
+          "__autoSerializationID": "LongTextField"
+         },
+         "isRequired": false,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

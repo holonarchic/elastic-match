@@ -1,0 +1,115 @@
+{
+ "ats": "ashby",
+ "board_key": "ema",
+ "url": "https://jobs.ashbyhq.com/ema/00ec584f-a71d-42b9-98df-c8ff9d83db7f/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": {
+    "id": "00ec584f-a71d-42b9-98df-c8ff9d83db7f",
+    "title": "Software Engineer, Full-Stack ",
+    "applicationForm": {
+     "id": "2028c506-cba9-4c21-8459-0369837f27cf",
+     "sections": [
+      {
+       "title": null,
+       "descriptionHtml": null,
+       "fieldEntries": [
+        {
+         "id": "2028c506-cba9-4c21-8459-0369837f27cf__systemfield_name",
+         "field": {
+          "id": "fe12276f-5357-4350-9e94-678a4f11f995",
+          "path": "_systemfield_name",
+          "humanReadablePath": "Name",
+          "title": "Name",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "String",
+          "__autoSerializationID": "StringField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2028c506-cba9-4c21-8459-0369837f27cf__systemfield_email",
+         "field": {
+          "id": "55407f53-0902-4e38-ab9c-cc9c39c733cb",
+          "path": "_systemfield_email",
+          "humanReadablePath": "Email",
+          "title": "Email",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "Email",
+          "__autoSerializationID": "EmailField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2028c506-cba9-4c21-8459-0369837f27cf__systemfield_resume",
+         "field": {
+          "id": "12df81df-c2a7-4851-bcb2-5e8f7bb779e6",
+          "path": "_systemfield_resume",
+          "humanReadablePath": "Resume",
+          "title": "Resume",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "File",
+          "__autoSerializationID": "FileField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        },
+        {
+         "id": "2028c506-cba9-4c21-8459-0369837f27cf_1c7cb303-b5fa-4f3f-b770-b759dc64c0fd",
+         "field": {
+          "id": "9582ce4c-c2fd-4387-bce8-0fd794b82e39",
+          "path": "1c7cb303-b5fa-4f3f-b770-b759dc64c0fd",
+          "humanReadablePath": "",
+          "title": "Ema is a hybrid-in-office work environment. Are you currently located in the Bay Area, or willing to relocate?",
+          "isNullable": false,
+          "isPrivate": false,
+          "isDeactivated": false,
+          "isMany": false,
+          "metadata": {},
+          "type": "ValueSelect",
+          "selectableValues": [
+           {
+            "label": "I am currently located in the SF Bay Area",
+            "value": "I am currently located in the SF Bay Area"
+           },
+           {
+            "label": "I am willing to relocate",
+            "value": "I am willing to relocate"
+           },
+           {
+            "label": "I am not willing to relocate",
+            "value": "I am not willing to relocate"
+           }
+          ],
+          "__autoSerializationID": "ValueSelectField"
+         },
+         "isRequired": true,
+         "descriptionHtml": null,
+         "isHidden": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

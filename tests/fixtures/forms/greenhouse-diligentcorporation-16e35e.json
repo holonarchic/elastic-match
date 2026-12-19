@@ -1,0 +1,290 @@
+{
+ "ats": "greenhouse",
+ "board_key": "diligentcorporation",
+ "url": "https://job-boards.greenhouse.io/diligentcorporation/jobs/6020954004",
+ "http_status": 200,
+ "payload": {
+  "absolute_url": "https://job-boards.greenhouse.io/diligentcorporation/jobs/6020954004",
+  "data_compliance": [
+   {
+    "type": "gdpr",
+    "requires_consent": false,
+    "requires_processing_consent": false,
+    "requires_retention_consent": false,
+    "retention_period": null,
+    "demographic_data_consent_applies": false
+   }
+  ],
+  "internal_job_id": 5165802004,
+  "location": {
+   "name": "Vancouver, British Columbia, Canada"
+  },
+  "metadata": [
+   {
+    "id": 8687983004,
+    "name": "post_to_naukri",
+    "value": null,
+    "value_type": "yes_no"
+   }
+  ],
+  "id": 6020954004,
+  "updated_at": "2026-08-05T07:55:21-04:00",
+  "requisition_id": "9418",
+  "title": "Software Engineer II",
+  "company_name": "Diligent Corporation",
+  "first_published": "2026-07-06T00:12:15-04:00",
+  "language": "en",
+  "application_deadline": null,
+  "departments": [
+   {
+    "id": 4037540004,
+    "name": "Software Development",
+    "child_ids": [],
+    "parent_id": null
+   }
+  ],
+  "offices": [
+   {
+    "id": 4023181004,
+    "name": "Vancouver",
+    "location": "Vancouver, British Columbia, Canada",
+    "child_ids": [],
+    "parent_id": 4023180004
+   }
+  ],
+  "ai_disclaimer": null,
+  "include_ai_disclaimer": null,
+  "ai_opt_out_request_url": null,
+  "compliance": null,
+  "demographic_questions": null,
+  "questions": [
+   {
+    "description": null,
+    "label": "First Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "first_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Last Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "last_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Email",
+    "required": true,
+    "fields": [
+     {
+      "name": "email",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Phone",
+    "required": true,
+    "fields": [
+     {
+      "name": "phone",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Resume/CV",
+    "required": true,
+    "fields": [
+     {
+      "name": "resume",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "resume_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Cover Letter",
+    "required": false,
+    "fields": [
+     {
+      "name": "cover_letter",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "cover_letter_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Do you have a preferred first name?",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_18036966004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "What is your legal first name?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036967004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": "<p>Please include your full home address including Area/State and Postcode.&nbsp;</p>",
+    "label": "Address",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036968004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "What is your legal last name?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036969004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "LinkedIn Profile",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036970004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Work Eligibility Status",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036971004",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "I am eligible to work in the country of my application without sponsorship now or in the future",
+        "value": 85666995004
+       },
+       {
+        "label": "I require sponsorship in the country of my application now or in the future",
+        "value": 85666996004
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Have you previously worked for Diligent or a subsidiary?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036972004",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Do you have a relative that works at Diligent?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036973004",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Do you or have you previously worked for a competitor of Diligent?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_18036974004",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "location_questions": []
+ }
+}

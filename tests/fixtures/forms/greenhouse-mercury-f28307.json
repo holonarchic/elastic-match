@@ -1,0 +1,276 @@
+{
+ "ats": "greenhouse",
+ "board_key": "mercury",
+ "url": "https://job-boards.greenhouse.io/mercury/jobs/6101145004",
+ "http_status": 200,
+ "payload": {
+  "absolute_url": "https://job-boards.greenhouse.io/mercury/jobs/6101145004",
+  "data_compliance": [
+   {
+    "type": "gdpr",
+    "requires_consent": false,
+    "requires_processing_consent": false,
+    "requires_retention_consent": false,
+    "retention_period": null,
+    "demographic_data_consent_applies": false
+   }
+  ],
+  "internal_job_id": 5178582004,
+  "location": {
+   "name": "San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States"
+  },
+  "metadata": [
+   {
+    "id": 12493794004,
+    "name": "Hide on Mercury jobs page?",
+    "value": null,
+    "value_type": "single_select"
+   }
+  ],
+  "id": 6101145004,
+  "updated_at": "2026-10-28T14:13:33-04:00",
+  "requisition_id": "PipelineEngIC2H2026",
+  "title": "Software Engineer - Product",
+  "company_name": "Mercury",
+  "first_published": "2026-07-01T03:00:00-04:00",
+  "language": "en",
+  "application_deadline": null,
+  "departments": [
+   {
+    "id": 4034562004,
+    "name": "Engineering",
+    "child_ids": [],
+    "parent_id": 4050836004
+   }
+  ],
+  "offices": [
+   {
+    "id": 4021462004,
+    "name": "Any Office or Remote",
+    "location": null,
+    "child_ids": [],
+    "parent_id": null
+   }
+  ],
+  "ai_disclaimer": null,
+  "include_ai_disclaimer": null,
+  "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6101145004/ai_opt_out",
+  "compliance": null,
+  "demographic_questions": null,
+  "questions": [
+   {
+    "description": null,
+    "label": "First Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "first_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Last Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "last_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Email",
+    "required": true,
+    "fields": [
+     {
+      "name": "email",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Phone",
+    "required": true,
+    "fields": [
+     {
+      "name": "phone",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Resume/CV",
+    "required": true,
+    "fields": [
+     {
+      "name": "resume",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "resume_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Cover Letter",
+    "required": false,
+    "fields": [
+     {
+      "name": "cover_letter",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "cover_letter_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "LinkedIn Profile",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_19087891004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Portfolio",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_19087892004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Website",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_19087893004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": "<p>Past work, references, side projects, fun facts, recent poetry, etc.</p>",
+    "label": "Upload anything",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_19087894004",
+      "type": "input_file",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Will you now or at any time in the future require visa sponsorship?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_19087895004",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": "<p><em>Please list city and state/province (San Francisco, California, Toronto, Ontario, etc.)&nbsp;</em></p>",
+    "label": "From where do you intend to work?\nPlease note: At this time, Mercury employees must be based in the United States or Canada",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_19087896004",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": "<p>Details matter here, so we'd like to know which ones caught your eye.<br><br>What stands out to you about Mercury and the role you're applying to? Maybe you've used one of our products and thought, \"Huh, someone really put some thought into this.\" Or maybe you've seen some of the problems we're solving and have fresh ideas on how to tackle them.<br><br>In under 300 words, tell us what excites you about the opportunity in your own unique voice. (Because \"innovative fintech leader\" doesn't tell us that much.)</p>",
+    "label": "Why Mercury?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_20428861004",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   }
+  ],
+  "location_questions": [
+   {
+    "description": null,
+    "label": "Longitude",
+    "required": true,
+    "fields": [
+     {
+      "name": "longitude",
+      "type": "input_hidden",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Latitude",
+    "required": true,
+    "fields": [
+     {
+      "name": "latitude",
+      "type": "input_hidden",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Location",
+    "required": true,
+    "fields": [
+     {
+      "name": "location",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   }
+  ]
+ }
+}

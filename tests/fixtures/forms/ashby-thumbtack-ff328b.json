@@ -1,0 +1,11 @@
+{
+ "ats": "ashby",
+ "board_key": "thumbtack",
+ "url": "https://jobs.ashbyhq.com/thumbtack/a642325b-bda0-4279-b285-455168f19e70/application",
+ "http_status": 200,
+ "payload": {
+  "data": {
+   "jobPosting": null
+  }
+ }
+}

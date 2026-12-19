@@ -1,0 +1,704 @@
+{
+ "ats": "greenhouse",
+ "board_key": "affirm",
+ "url": "https://job-boards.greenhouse.io/affirm/jobs/8040753003",
+ "http_status": 200,
+ "payload": {
+  "absolute_url": "https://job-boards.greenhouse.io/affirm/jobs/8040753003",
+  "data_compliance": [
+   {
+    "type": "gdpr",
+    "requires_consent": false,
+    "requires_processing_consent": false,
+    "requires_retention_consent": false,
+    "retention_period": null,
+    "demographic_data_consent_applies": false
+   }
+  ],
+  "internal_job_id": 5906101003,
+  "location": {
+   "name": "Remote Canada"
+  },
+  "metadata": [
+   {
+    "id": 4128552003,
+    "name": "External Department",
+    "value": "Information Security & IT",
+    "value_type": "single_select"
+   },
+   {
+    "id": 28890347003,
+    "name": "PERM Job?",
+    "value": false,
+    "value_type": "yes_no"
+   }
+  ],
+  "id": 8040753003,
+  "updated_at": "2026-12-01T14:26:48-05:00",
+  "requisition_id": "JR104559",
+  "title": "Software Engineer II - CIAM",
+  "company_name": "Affirm",
+  "first_published": "2026-10-27T09:29:55-04:00",
+  "language": "en",
+  "application_deadline": null,
+  "departments": [
+   {
+    "id": 4035727003,
+    "name": "Information Security",
+    "child_ids": [],
+    "parent_id": 4057206003
+   }
+  ],
+  "offices": [
+   {
+    "id": 4022513003,
+    "name": "Remote Canada",
+    "location": null,
+    "child_ids": [],
+    "parent_id": 4025301003
+   },
+   {
+    "id": 4013021003,
+    "name": "Remote US",
+    "location": null,
+    "child_ids": [],
+    "parent_id": 4025301003
+   }
+  ],
+  "ai_disclaimer": null,
+  "include_ai_disclaimer": false,
+  "ai_opt_out_request_url": null,
+  "compliance": null,
+  "demographic_questions": null,
+  "questions": [
+   {
+    "description": null,
+    "label": "First Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "first_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Last Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "last_name",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Email",
+    "required": true,
+    "fields": [
+     {
+      "name": "email",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Phone",
+    "required": true,
+    "fields": [
+     {
+      "name": "phone",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Resume/CV",
+    "required": true,
+    "fields": [
+     {
+      "name": "resume",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "resume_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Cover Letter",
+    "required": false,
+    "fields": [
+     {
+      "name": "cover_letter",
+      "type": "input_file",
+      "values": []
+     },
+     {
+      "name": "cover_letter_text",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "LinkedIn Profile",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213634003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Current Company",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213635003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Preferred Name",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_33213636003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Name Pronunciation",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213637003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Pronouns\n",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_33213638003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "He/him/his",
+        "value": 172591008003
+       },
+       {
+        "label": "She/her/hers",
+        "value": 172591009003
+       },
+       {
+        "label": "They/them/theirs",
+        "value": 172591010003
+       },
+       {
+        "label": "My pronouns are not listed",
+        "value": 172591011003
+       },
+       {
+        "label": "I prefer not to say",
+        "value": 172591012003
+       },
+       {
+        "label": "I prefer to self describe",
+        "value": 172591013003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Do you now, or will you in the future, require immigration sponsorship to work for Affirm in Canada?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_33213639003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Yes",
+        "value": 1
+       },
+       {
+        "label": "No",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Which U.S. State or Canadian Province do you reside in?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_33213640003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Alabama",
+        "value": 172591014003
+       },
+       {
+        "label": "Alaska",
+        "value": 172591015003
+       },
+       {
+        "label": "Arizona",
+        "value": 172591016003
+       },
+       {
+        "label": "Arkansas",
+        "value": 172591017003
+       },
+       {
+        "label": "California",
+        "value": 172591018003
+       },
+       {
+        "label": "Colorado",
+        "value": 172591019003
+       },
+       {
+        "label": "Connecticut",
+        "value": 172591020003
+       },
+       {
+        "label": "District of Columbia",
+        "value": 172591021003
+       },
+       {
+        "label": "Delaware",
+        "value": 172591022003
+       },
+       {
+        "label": "Florida",
+        "value": 172591023003
+       },
+       {
+        "label": "Georgia",
+        "value": 172591024003
+       },
+       {
+        "label": "Hawaii",
+        "value": 172591025003
+       },
+       {
+        "label": "Idaho",
+        "value": 172591026003
+       },
+       {
+        "label": "Illinois",
+        "value": 172591027003
+       },
+       {
+        "label": "Indiana",
+        "value": 172591028003
+       },
+       {
+        "label": "Iowa",
+        "value": 172591029003
+       },
+       {
+        "label": "Kansas",
+        "value": 172591030003
+       },
+       {
+        "label": "Kentucky",
+        "value": 172591031003
+       },
+       {
+        "label": "Louisiana",
+        "value": 172591032003
+       },
+       {
+        "label": "Maine",
+        "value": 172591033003
+       },
+       {
+        "label": "Maryland",
+        "value": 172591034003
+       },
+       {
+        "label": "Massachusetts",
+        "value": 172591035003
+       },
+       {
+        "label": "Michigan",
+        "value": 172591036003
+       },
+       {
+        "label": "Minnesota",
+        "value": 172591037003
+       },
+       {
+        "label": "Mississippi",
+        "value": 172591038003
+       },
+       {
+        "label": "Missouri",
+        "value": 172591039003
+       },
+       {
+        "label": "Montana",
+        "value": 172591040003
+       },
+       {
+        "label": "Nebraska",
+        "value": 172591041003
+       },
+       {
+        "label": "Nevada",
+        "value": 172591042003
+       },
+       {
+        "label": "New Hampshire",
+        "value": 172591043003
+       },
+       {
+        "label": "New Jersey",
+        "value": 172591044003
+       },
+       {
+        "label": "New Mexico",
+        "value": 172591045003
+       },
+       {
+        "label": "New York",
+        "value": 172591046003
+       },
+       {
+        "label": "North Carolina",
+        "value": 172591047003
+       },
+       {
+        "label": "North Dakota",
+        "value": 172591048003
+       },
+       {
+        "label": "Ohio",
+        "value": 172591049003
+       },
+       {
+        "label": "Oklahoma",
+        "value": 172591050003
+       },
+       {
+        "label": "Oregon",
+        "value": 172591051003
+       },
+       {
+        "label": "Pennsylvania",
+        "value": 172591052003
+       },
+       {
+        "label": "Rhode Island",
+        "value": 172591053003
+       },
+       {
+        "label": "South Carolina",
+        "value": 172591054003
+       },
+       {
+        "label": "South Dakota",
+        "value": 172591055003
+       },
+       {
+        "label": "Tennessee",
+        "value": 172591056003
+       },
+       {
+        "label": "Texas",
+        "value": 172591057003
+       },
+       {
+        "label": "Utah",
+        "value": 172591058003
+       },
+       {
+        "label": "Vermont",
+        "value": 172591059003
+       },
+       {
+        "label": "Virginia",
+        "value": 172591060003
+       },
+       {
+        "label": "Washington",
+        "value": 172591061003
+       },
+       {
+        "label": "West Virginia",
+        "value": 172591062003
+       },
+       {
+        "label": "Wisconsin",
+        "value": 172591063003
+       },
+       {
+        "label": "Wyoming",
+        "value": 172591064003
+       },
+       {
+        "label": "Alberta",
+        "value": 172591065003
+       },
+       {
+        "label": "Ontario",
+        "value": 172591066003
+       },
+       {
+        "label": "British Columbia",
+        "value": 172591067003
+       },
+       {
+        "label": "Saskatchewan",
+        "value": 172591068003
+       },
+       {
+        "label": "Manitoba",
+        "value": 172591069003
+       },
+       {
+        "label": "Nova Scotia",
+        "value": 172591070003
+       },
+       {
+        "label": "New Brunswick",
+        "value": 172591071003
+       },
+       {
+        "label": "Newfoundland",
+        "value": 172591072003
+       },
+       {
+        "label": "Prince Edward Island",
+        "value": 172591073003
+       },
+       {
+        "label": "Quebec",
+        "value": 172591074003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": " How did you first learn about Affirm as an employer? ",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_33213641003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "Affirm blog",
+        "value": 172591075003
+       },
+       {
+        "label": "Affirm Recruiting Team reached out",
+        "value": 172591076003
+       },
+       {
+        "label": "Affirm’s Career Site",
+        "value": 172591077003
+       },
+       {
+        "label": "AfroTech",
+        "value": 172591078003
+       },
+       {
+        "label": "Alumni Forum",
+        "value": 172591079003
+       },
+       {
+        "label": "Built In",
+        "value": 172591080003
+       },
+       {
+        "label": "Facebook",
+        "value": 172591081003
+       },
+       {
+        "label": "Glassdoor",
+        "value": 172591082003
+       },
+       {
+        "label": "I have used Affirm as a product",
+        "value": 172591083003
+       },
+       {
+        "label": "I know someone that works at Affirm",
+        "value": 172591084003
+       },
+       {
+        "label": "Include.io",
+        "value": 172591085003
+       },
+       {
+        "label": "Indeed",
+        "value": 172591086003
+       },
+       {
+        "label": "Infoshare",
+        "value": 172591087003
+       },
+       {
+        "label": "Instagram",
+        "value": 172591088003
+       },
+       {
+        "label": "LinkedIn",
+        "value": 172591089003
+       },
+       {
+        "label": "Nextplay",
+        "value": 172591090003
+       },
+       {
+        "label": "POCIT",
+        "value": 172591091003
+       },
+       {
+        "label": "SheTO",
+        "value": 172591092003
+       },
+       {
+        "label": "The Muse",
+        "value": 172591093003
+       },
+       {
+        "label": "Twitter",
+        "value": 172591094003
+       },
+       {
+        "label": "Virtual Career Fair",
+        "value": 172591095003
+       },
+       {
+        "label": "Other",
+        "value": 172591096003
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "GitHub",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213642003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": " Twitter",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213643003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Portfolio",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213644003",
+      "type": "input_text",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Other Links",
+    "required": false,
+    "fields": [
+     {
+      "name": "question_33213645003",
+      "type": "textarea",
+      "values": []
+     }
+    ]
+   },
+   {
+    "description": null,
+    "label": "Have you previously been employed at Affirm for any length of time?",
+    "required": true,
+    "fields": [
+     {
+      "name": "question_33213646003",
+      "type": "multi_value_single_select",
+      "values": [
+       {
+        "label": "I have not previously been employed at Affirm",
+        "value": 172591097003
+       },
+       {
+        "label": "I have been employed at Affirm as a full-time employee",
+        "value": 172591098003
+       },
+       {
+        "label": "I have been employed at Affirm as a part-time employee",
+        "value": 172591099003
+       },
+       {
+        "label": "I have been employed at Affirm as an intern",
+        "value": 172591100003
+       },
+       {
+        "label": "I have been employed at Affirm as a contractor",
+        "value": 172591101003
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "location_questions": []
+ }
+}
