@@ -21,3 +21,5 @@ docs/position.md
 .claude/worktrees/
 # Claude Code worktrees
 .claude/worktrees/
+# Auto-apply handoff: names real applications and personal status (PII)
+docs/handoffs/autoapply-2026-12-18.md

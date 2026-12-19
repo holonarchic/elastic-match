@@ -146,4 +146,4 @@ The standard process for probing a new source is the `source-probe` skill (`.cla
 
 ## 2026-12-18: auto-apply handoff
 
-- **Latest:** auto-apply is built and off by default; the first real submission stopped at Greenhouse's emailed code. Passing that code on from the jobs mailbox is built but not yet tried on the live page: [handoffs/autoapply-2026-12-18.md](handoffs/autoapply-2026-12-18.md).
+- **Latest:** auto-apply is built and off by default; a real Greenhouse submission, emailed code included, went through on 2026-12-19. Details are in `docs/handoffs/autoapply-2026-12-18.md`, kept on the owner's computer only (git-ignored: it names real applications).
