@@ -152,6 +152,94 @@ def test_pull_shards_and_save(conn):
                                           "summary": "Software Developer @ Acme · Vancouver, BC, CA · unknown"}
 
 
+def brand(text):
+    rank.BRAND.parent.mkdir(parents=True, exist_ok=True)
+    rank.BRAND.write_text(text, encoding="utf-8")
+    return rank.brand_version()
+
+
+def ready(conn, n, start=0):
+    """n hard-passed posts waiting for their first LLM read."""
+    ids = [add(conn, str(i), description_text="Build things.") for i in range(start, start + n)]
+    tag.tag(conn)
+    rank.run_filter(conn)
+    return ids
+
+
+def pulled(conn, **kw):
+    return [p["post_id"] for p in rank.pull(conn, **{"limit": 50} | kw)["posts"]]
+
+
+def score(conn, scores):
+    assert rank.save(conn, [{"post_id": k, "score": v} for k, v in scores.items()], "m")["failed"] == 0
+
+
+def test_brand_change_makes_only_out_of_date_posts_pullable(conn):
+    brand("v1")
+    a, b, queued, dup, dropped, failed = ready(conn, 6)
+    score(conn, {a: 40, b: 90, queued: 80, dup: 70, dropped: 60, failed: 50})
+    for pid, stage in ((queued, "queued"), (dup, "duplicate"), (dropped, "dropped")):
+        conn.execute("UPDATE posts SET stage = ? WHERE id = ?", (stage, pid))
+    conn.execute("UPDATE posts SET hard_pass = 0 WHERE id = ?", (failed,))
+    assert pulled(conn) == [] and rank.awaiting(conn) == {"unread": 0, "stale": 0}
+    brand("v2")
+    new = ready(conn, 1, start=6)
+    assert pulled(conn) == [*new, b, a]                                 # never read first, then best score first
+    assert rank.awaiting(conn) == rank.awaiting(conn, "tech-vancouver") == {"unread": 1, "stale": 2}
+    assert rank.awaiting(conn, "other") == {"unread": 0, "stale": 0}
+    assert rank.run_filter(conn)["awaiting_llm"] == 3
+    score(conn, {b: 30})
+    assert pulled(conn) == [*new, a]
+    score(conn, {a: 35, new[0]: 20})
+    assert pulled(conn) == [] and rank.run_filter(conn)["awaiting_llm"] == 0
+
+
+def test_old_score_stays_until_replaced(conn):
+    v1 = brand("v1")
+    pid, = ready(conn, 1)
+    assert rank.current_score(conn, pid) is None
+    score(conn, {pid: 80})
+    assert rank.current_score(conn, pid) == 80 and "stale" not in rank.top(conn)[0]
+    v2 = brand("v2")
+    assert pulled(conn) == [pid]
+    assert (row(conn, pid)["stage"], row(conn, pid)["rank_score"]) == ("scored", 80)
+    assert rank.current_score(conn, pid) is None
+    top = rank.top(conn)[0]
+    assert (top["rank"], top["by"], top["stale"]) == (80, "llm", True)
+    score(conn, {pid: 55})                                             # same second as the first save
+    assert rank.current_score(conn, pid) == row(conn, pid)["rank_score"] == 55 and "stale" not in rank.top(conn)[0]
+    assert {r["brand_version"]: r["score"] for r in conn.execute("SELECT * FROM fit_scores")} == {v1: 80, v2: 55}
+    brand("v1")                                                        # reverted: the rank is from v2, so read again
+    assert pulled(conn) == [pid]
+    score(conn, {pid: 75})
+    assert pulled(conn) == [] and row(conn, pid)["rank_score"] == 75
+
+
+def test_sharded_pulls_cover_every_stale_post_once(conn):
+    brand("v1")
+    ids = ready(conn, 20)
+    score(conn, {pid: i for i, pid in enumerate(ids)})
+    brand("v2")
+    seen = []
+    for s in ("0/3", "1/3", "2/3"):
+        while batch := pulled(conn, shard=s, limit=3):
+            assert batch == pulled(conn, shard=s, limit=3)
+            seen += batch
+            score(conn, {pid: 50 for pid in batch})
+    assert len(seen) == 20 and set(seen) == set(ids)
+
+
+def test_without_a_brand_nothing_is_stale(conn):
+    brand("v1")
+    read, _ = ready(conn, 2)
+    score(conn, {read: 80})
+    rank.BRAND.unlink()
+    assert rank.pull(conn)["status"] == rank.save(conn, [], "m")["status"] == "no_brand"
+    assert rank.awaiting(conn) == {"unread": 0, "stale": 0} and rank.current_score(conn, read) is None
+    assert rank.run_filter(conn)["awaiting_llm"] == 1                   # the unread one, as before
+    assert all("stale" not in x for x in rank.top(conn))
+
+
 def test_trim_description():
     text = "Role: build apps.\n\nBenefits include dental.\n\nYou know Kotlin.\n\nWe are an Equal Opportunity Employer."
     assert rank.trim_description(text) == "Role: build apps.\n\nYou know Kotlin."
