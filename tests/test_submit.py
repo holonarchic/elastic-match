@@ -81,6 +81,8 @@ def site(browser, tmp_path, monkeypatch):
         r, url = route.request, route.request.url
         if url.endswith("/common.js"):
             return route.fulfill(path=PAGES / "common.js", content_type="text/javascript")
+        if url.endswith("/presigned_fields"):
+            return route.fulfill(json={})
         if "/api/submit" in url:
             if "mode=crash" in url:
                 try:
@@ -166,6 +168,11 @@ def test_fill_every_type_greenhouse(site):
     assert got["question_2"] == "Line one.\n\nLine two." and got["question_3"] == "12"
     assert value(page, f, "country") == ["Canada"]             # set by the phone widget from the number
     assert site.clicks == [] and page.evaluate("window.clicks") == 0
+
+
+def test_greenhouse_file_waits_for_the_upload_keys(site):
+    page, f, r = do_fill(site, "greenhouse", only=())
+    assert r.status == "filled" and "uploadFile" not in page.inner_text("body")      # never attached too early
 
 
 def test_fill_every_type_ashby(site):

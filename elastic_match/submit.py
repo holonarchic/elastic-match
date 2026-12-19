@@ -184,6 +184,7 @@ class _Traffic:
     def __init__(self, page, form: Form):
         self.page, self.domain = page, ".".join((urlsplit(form.url).hostname or "").split(".")[-2:])
         self.open, self.last, self.crashed = set(), time.monotonic(), False
+        self.uploader = form.ats != "greenhouse"      # Greenhouse loses a file attached before its upload keys load
         self._on = {"request": self._start, "requestfinished": self._end, "requestfailed": self._end,
                     "crash": self._crash}
 
@@ -202,6 +203,8 @@ class _Traffic:
             self.last = time.monotonic()
 
     def _end(self, r):
+        if "/presigned_fields" in r.url:
+            self.uploader = True
         if r in self.open:
             self.open.discard(r)
             self.last = time.monotonic()
@@ -577,6 +580,9 @@ def fill(page, form: Form, answers: dict, *, shots: Path | None = None, limits: 
         with _Traffic(page, form) as net:
             if stop := _open(page, form, lim):
                 return replace(stop, page=page, screenshot=_shoot(page, shots, stop.status))
+            if not net.uploader and any(q.type == "file" for q in todo):
+                _until(page, lambda: net.uploader, lim.ready, lim)
+                _pause(page, lim)                   # the page still has to read them
             for _ in range(2):                      # the second pass catches what the page changed behind us
                 problems = _fill_pass(page, form, todo, wants, answers, lim, root)
                 if form.ats == "ashby":

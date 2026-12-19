@@ -90,7 +90,10 @@ function draw() {
   combo('question_4', {options: ['Pacific Time (no DST)', 'Pacific Time', 'Eastern Time ']});
   combo('question_5', {options: ['Yes', 'No'], shows: o => mode === 'flip' ? 'Yes' : o});
   combo('question_6[]', {options: ['Vancouver', 'Toronto', 'Remote'], multi: true});
+  let uploader = false;                 // the upload keys load after the form is drawn; a file attached before is lost
+  later(() => fetch('/uncacheable_attributes/presigned_fields').then(() => { uploader = true; }), 200);
   $$('input[type=file]').forEach(i => i.onchange = () => {      // the input goes away once a file is attached
+    if (!uploader) { i.after("Cannot read properties of undefined (reading 'uploadFile')"); return; }
     const name = i.files[0].name, w = i.closest('.file-upload__wrapper');
     w.innerHTML = '<div class="file-upload__progressbar" role="progressbar"></div>';
     later(() => { w.innerHTML = `<div class="file-upload__filename"><p>${name}</p><button type="button" aria-label="Remove file"></button></div>`; }, 60);
