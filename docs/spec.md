@@ -44,7 +44,7 @@ Jira tracks the MVP 1–5 epics in §7.1, not M0–M8; the table below stays as 
 | Apply | Form readers + answer bank | **Built** (Greenhouse, Ashby) | `elastic_match/forms/`, `elastic_match/answers.py`, `config/answers.template.yaml`, `form-matcher`, `answer-writer` |
 | Apply | Auto-apply run | **Built, off by default** (decision 33) | `elastic_match/autoapply.py`, `elastic_match/submit.py`, `[autoapply]` in `config/settings.toml` |
 | Apply | Cover letters | **Not started** (Q8) | |
-| Apply | Outcome capture from email | **Not started** (Q6) | |
+| Apply | Outcome capture from email | **Partly built**: confirmations settled in code, replies read by the session (decision 35) | |
 | Apply | Queue review page | **Not started** | terminal tables for now |
 | Experiments | Stats + funnel report | **Done** | `python -m elastic_match.status --funnel` |
 | Experiments | Assignment + hypothesis log | **Not started** | |

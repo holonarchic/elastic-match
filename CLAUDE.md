@@ -44,5 +44,6 @@ This file is loaded into every session, so it holds only operating rules. Backgr
 32. Resume styling is template data: `elastic_match/resume.py` passes plain facts; words, order and markup live in `templates/resume/{name}/` (`template.toml` + `.j2`).
 33. Auto-apply is unattended (`python -m elastic_match.autoapply`): one queue with the owner's picks first, answers settled before the browser opens, parked instead of asking, never submitted twice; `[autoapply] channels` is the owner's standing permission.
 34. An emailed security code is passed from the jobs mailbox to the waiting tab (`python -m elastic_match.codes`); only then is submit clicked a second time. Reopening an unsent application (`apply reopen --not-sent`) is the owner's call.
+35. Mail is matched to applications by code from sender, subject and date (`python -m elastic_match.mail sort`); only a clear "received your application" changes a status by itself, the rest is read and recorded as an outcome.
 
 Record a new decision in `docs/decisions.md` first, then add its line here.
