@@ -60,3 +60,19 @@ def test_funnel_reports_experiments(conn):
     e = status.funnel(conn)["experiments"]["H1"]
     assert e["status"] == "running" and e["baseline"] == "control" and e["verdict"] == "insufficient"
     assert e["arms"]["control"]["n"] == 3 and e["arms"]["tailored"]["callbacks"] == 1
+
+
+def test_funnel_splits_by_origin_and_leaves_out_unsubmitted(conn):
+    _app(conn, "1", events=[("screen", "2026-11-06T00:00:00+00:00")])
+    auto = _app(conn, "2")
+    conn.execute("UPDATE applications SET origin = 'match', match_score = 90 WHERE id = ?", (auto,))
+    before = status.funnel(conn)
+    assert before["by_origin"]["manual"]["callback_rate"] == 1.0
+    assert (before["by_origin"]["match"]["submitted"], before["by_origin"]["match"]["replied"]) == (1, 0)
+    unsent = ("ready", "parked", "submitting", "unconfirmed", "closed")
+    for s in unsent:
+        conn.execute("UPDATE applications SET status = ? WHERE id = ?", (s, _app(conn, s, arm="control", submitted=None)))
+    after = status.funnel(conn)
+    assert after["by_state"] == {"interviewing": 1, "submitted": 1, **{s: 1 for s in unsent}}
+    same = ("overall", "by_source", "by_seniority", "by_origin", "weekly_submitted")
+    assert {k: after[k] for k in same} == {k: before[k] for k in same} and "experiments" not in after
