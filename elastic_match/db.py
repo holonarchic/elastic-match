@@ -155,17 +155,6 @@ CREATE TABLE IF NOT EXISTS careers_pages (
     blocked_at TEXT, blocked_reason TEXT   -- set on 403/429/challenge; skipped until the owner re-adds the page
 );
 -- END careers block.
--- DeepSeek content infills (elastic_match/infill.py, decision 28). One row per call; text lives in data/infill/.
-CREATE TABLE IF NOT EXISTS infills (
-    id TEXT PRIMARY KEY,
-    at TEXT NOT NULL,
-    model TEXT,
-    status TEXT NOT NULL,                  -- ok | error
-    prompt_path TEXT, context_path TEXT, out_path TEXT,
-    prompt_chars INTEGER, context_chars INTEGER, out_chars INTEGER,
-    tokens_in INTEGER, tokens_out INTEGER,
-    error TEXT
-);
 """
 
 POST_FIELDS = ("company", "title", "location_raw", "scope", "intents", "workplace", "remote_scope", "city", "region",

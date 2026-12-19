@@ -68,39 +68,7 @@ def test_invalid_draft_is_not_promoted(bdir):
     assert brand.approve()["status"] == "invalid" and not brand.BRAND.exists()
 
 
-def _with_generated(d):
-    b = d["roles"][0]["bullets"][0]
-    b["text"] += ", cutting build time by 60%"
-    b["unconfirmed"] = ["60%"]
-
-
-def test_unconfirmed_numbers_must_be_in_text(tmp_path):
-    res = brand.check(_write(tmp_path / "b.yaml", lambda d: d["roles"][0]["bullets"][0].update(unconfirmed=["99%"])))
-    assert res["status"] == "invalid" and "not in the text" in json.dumps(res)
-
-
-def test_unconfirmed_blocks_approve_until_confirmed(bdir):
-    _write(brand.DRAFT, _with_generated)
-    bid = brand.check(brand.DRAFT)["unconfirmed"]
-    assert list(bid.values()) == [["60%"]]
-    out = brand.approve()
-    assert out["status"] == "unconfirmed" and not brand.BRAND.exists()
-    assert brand.confirm(["role-nowhere.b1"])["status"] == "invalid"
-    text = brand.DRAFT.read_text(encoding="utf-8")
-    brand.DRAFT.write_text("# owner comment\n" + text, encoding="utf-8")
-    res = brand.confirm()
-    assert res["status"] == "ok" and res["unconfirmed"] == {} and res["confirmed"] == list(bid)
-    assert brand.DRAFT.read_text(encoding="utf-8").startswith("# owner comment")
-    log = (brand.HISTORY / "confirmations.jsonl").read_text(encoding="utf-8").splitlines()
-    assert json.loads(log[0])["numbers"] == ["60%"]
+def test_legacy_unconfirmed_metadata_does_not_block_approval(bdir):
+    _write(brand.DRAFT, lambda d: d["roles"][0]["bullets"][0].update(unconfirmed=["legacy"]))
     assert brand.approve()["status"] == "ok"
-    assert "60%" in brand.INVENTORY.read_text(encoding="utf-8")
-
-
-def test_confirm_handles_flow_style(bdir):
-    _write(brand.DRAFT, _with_generated)
-    t = brand.DRAFT.read_text(encoding="utf-8")
-    t = t.replace("unconfirmed:\n    - 60%\n", 'unconfirmed: ["60%"]   # generated\n')
-    brand.DRAFT.write_text(t, encoding="utf-8")
-    assert 'unconfirmed: ["60%"]' in brand.DRAFT.read_text(encoding="utf-8")
-    assert brand.confirm()["status"] == "ok" and "unconfirmed" not in brand.DRAFT.read_text(encoding="utf-8")
+    assert brand.BRAND.exists()

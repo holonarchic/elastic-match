@@ -3,7 +3,6 @@
     python -m elastic_match.brand check [--file F]     # validate; prints counts or the problems
     python -m elastic_match.brand approve              # owner-approved draft -> brand.yaml (old one kept in brand/history/)
     python -m elastic_match.brand inventory            # regenerate brand/inventory.md from brand.yaml
-    python -m elastic_match.brand confirm --all | ID.. [--file F]   # owner confirms generated numbers as true
 
 Every fact has an ID, so generated text can cite it and code can check the citation
 (elastic_match.resume). Drafts are written to brand/brand.draft.yaml (by the `brand-builder` skill,
@@ -15,10 +14,6 @@ references/ (decision 15). It never includes the private contact fields.
 
 Dates are "YYYY" or "YYYY-MM"; `end: null` means current. Unknown facts stay out, never guessed.
 
-Generated numbers: when Claude fills an ambiguous bullet with a metric, the bullet lists that
-number under `unconfirmed: ["60%"]`. A bullet with unconfirmed numbers can't be promoted by
-`approve`. The owner reviews them and runs `confirm`, which drops the `unconfirmed` line, so the
-number is then the owner's stated fact, and logs the confirmation to brand/history/confirmations.jsonl.
 """
 from __future__ import annotations
 
@@ -65,14 +60,11 @@ class Bullet(_M):
     id: str = Field(pattern=_ID)
     text: str = Field(min_length=1)
     skills: list[str] = []          # skill IDs this bullet shows
-    unconfirmed: list[str] = []     # generated numbers the owner hasn't confirmed yet (blocks approve)
+    unconfirmed: list[str] = []     # legacy metadata accepted from older brand files
     bold: list[str] = []            # phrases of the text printed bold on resumes (formatting only, verbatim)
 
     @model_validator(mode="after")
-    def _unconfirmed_in_text(self):
-        missing = [n for n in self.unconfirmed if n not in self.text]
-        if missing:
-            raise ValueError(f"{self.id}: unconfirmed numbers not in the text: {missing}")
+    def _bold_in_text(self):
         missing = [n for n in self.bold if not n.strip() or n not in self.text]
         if missing:
             raise ValueError(f"{self.id}: bold phrases not in the text: {missing}")
@@ -300,55 +292,7 @@ def check(path: Path | str | None = None) -> dict:
         return {"status": "invalid", "file": p.name, "errors": [str(e)[:300]]}
     return {"status": "ok", "file": p.name, "version": version(p), "roles": len(b.roles), "projects": len(b.projects),
             "skills": len(b.skills), "education": len(b.education), "achievements": len(b.achievements),
-            "bullets": sum(1 for _ in bullets(b)), "unconfirmed": unconfirmed(b)}
-
-
-def unconfirmed(b: Brand) -> dict[str, list[str]]:
-    """Bullet ID -> generated numbers still waiting for the owner's confirmation."""
-    return {x.id: x.unconfirmed for _, x in bullets(b) if x.unconfirmed}
-
-
-def confirm(ids: list[str] | None = None, path: Path | str | None = None) -> dict:
-    """Owner confirms generated numbers as true: drop `unconfirmed` from these bullets (all if ids is None).
-
-    Edits the file line by line so the owner's comments survive. Run only when the owner says so."""
-    p = Path(path or DRAFT)
-    res = check(p)
-    if res["status"] != "ok":
-        return res
-    pending = res["unconfirmed"]
-    targets = set(pending) if ids is None else set(ids)
-    unknown = sorted(targets - set(pending))
-    if unknown:
-        return {"status": "invalid", "file": p.name, "errors": [f"no unconfirmed numbers on: {unknown}"]}
-    lines, out, current = p.read_text(encoding="utf-8").splitlines(keepends=True), [], None
-    skip_indent = None              # inside a block-style `unconfirmed:` list being removed
-    for line in lines:
-        indent = len(line) - len(line.lstrip())
-        if skip_indent is not None:
-            item = line.lstrip().startswith("- ") and indent >= skip_indent
-            if line.strip() and (indent > skip_indent or item):
-                continue
-            skip_indent = None
-        m = re.match(r"\s*-\s*id:\s*([^\s#]+)", line)
-        if m:
-            current = m.group(1).strip("'\"")
-        k = re.match(r"(\s*)unconfirmed\s*:\s*(#.*)?$", line.rstrip("\r\n"))
-        if current in targets and re.match(r"\s*unconfirmed\s*:", line):
-            if k:                   # value continues on the next lines
-                skip_indent = len(k.group(1))
-            continue
-        out.append(line)
-    p.write_text("".join(out), encoding="utf-8")
-    after = check(p)
-    if after["status"] != "ok" or set(after["unconfirmed"]) & targets:
-        p.write_text("".join(lines), encoding="utf-8")
-        return {"status": "invalid", "file": p.name, "errors": ["could not remove the unconfirmed lines; file left as it was"]}
-    HISTORY.mkdir(parents=True, exist_ok=True)
-    with open(HISTORY / "confirmations.jsonl", "a", encoding="utf-8") as f:
-        for i in sorted(targets):
-            f.write(json.dumps({"at": db.now(), "file": p.name, "bullet": i, "numbers": pending[i]}) + "\n")
-    return {**after, "confirmed": sorted(targets)}
+            "bullets": sum(1 for _ in bullets(b))}
 
 
 # --- resume import helpers (resume-import skill) ----------------------------------------------
@@ -427,7 +371,7 @@ def diff(new: Path | str | None = None, old: Path | str | None = None, conn=None
         blobs = [r[0] for r in conn.execute("SELECT data FROM variants")]
         in_use = [i for i in removed if any(f'"{i}"' in blob for blob in blobs)]
     return {"status": "ok", "new_brand": ob is None, "added": sorted(set(n) - set(o)), "changed": changed,
-            "removed": removed, "removed_in_use": in_use, "unconfirmed": unconfirmed(nb)}
+            "removed": removed, "removed_in_use": in_use}
 
 
 def approve() -> dict:
@@ -435,9 +379,6 @@ def approve() -> dict:
     res = check(DRAFT)
     if res["status"] != "ok":
         return res
-    if res["unconfirmed"]:
-        return {"status": "unconfirmed", "file": DRAFT.name, "unconfirmed": res["unconfirmed"],
-                "hint": "the owner confirms these numbers with `python -m elastic_match.brand confirm` first"}
     if BRAND.exists():
         HISTORY.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
@@ -450,18 +391,12 @@ def approve() -> dict:
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m elastic_match.brand")
-    ap.add_argument("cmd", choices=["check", "approve", "inventory", "confirm", "extract", "diff"])
-    ap.add_argument("ids", nargs="*", help="confirm: bullet IDs whose generated numbers the owner confirms; "
-                                         "extract: the resume file")
-    ap.add_argument("--all", action="store_true", help="confirm: every bullet with unconfirmed numbers")
+    ap.add_argument("cmd", choices=["check", "approve", "inventory", "extract", "diff"])
+    ap.add_argument("ids", nargs="*", help="extract: the resume file")
     ap.add_argument("--file")
     a = ap.parse_args(argv)
     if a.cmd == "check":
         out = check(a.file)
-    elif a.cmd == "confirm":
-        if not a.all and not a.ids:
-            ap.error("confirm needs bullet IDs or --all")
-        out = confirm(None if a.all else a.ids, a.file)
     elif a.cmd == "approve":
         out = approve()
     elif a.cmd == "extract":

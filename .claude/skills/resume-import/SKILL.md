@@ -54,9 +54,8 @@ Resumes are assembled verbatim from `brand/brand.yaml` (decision 31), so the bra
 6. **Validate.** `python -m elastic_match.brand check --file brand/brand.draft.yaml`. Fix every error it reports, then run it again.
 
 7. **Diff.** `python -m elastic_match.brand diff`
-   It returns `added`, `changed` (ID → changed fields), `removed`, `removed_in_use` and `unconfirmed`.
+   It returns `added`, `changed` (ID → changed fields), `removed`, `removed_in_use`.
    - For a fill-in import, `removed` must be empty and `changed` should hold only `evidence` or `skills` tag updates. Anything else means you broke a rule in step 5: fix the draft.
-   - `unconfirmed` must be empty. An import never generates numbers (that's decision 28's infill flow, not this one).
 
 8. **Owner review.** Report briefly, without pasting the file:
    - counts, then the added IDs grouped by kind (roles, bullets, skills, education, other);

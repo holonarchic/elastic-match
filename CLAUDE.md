@@ -21,7 +21,7 @@ This file is loaded into every session, so it holds only operating rules. Backgr
 8. Filter at fetch with site parameters + the profile's include rule; seniority, years and fit are tags, never filters.
 9. Removed 2026-12-12 by the owner.
 10. Context-free work (extraction, tagging, scoring) runs in subagents on small models, given only what the task needs.
-11. Session-driven, no API key: the main session plays `coordinator` and `fetch-manager`; Python is deterministic and never calls an LLM, except DeepSeek for content infills (decision 28).
+11. Session-driven, no API key: the main session plays `coordinator` and `fetch-manager`; Python is deterministic and never calls an LLM.
 12. Search is profile-driven (`config/profiles/*.toml`); code and skills never hard-code a job type or place.
 13. Stages hand off through the SQLite `stage` column; parse in code, `posting-extractor` only as a fallback.
 14. Operating context stays lean: development history goes in `docs/`, not here.
@@ -38,7 +38,6 @@ This file is loaded into every session, so it holds only operating rules. Backgr
 25. Custom career pages are watched by the `careers` source (JSON-LD, then ATS routing, then link diff to `posting-extractor`); a blocked page is parked for the owner.
 26. Presence is review-only: `elastic_match.presence` drafts, `brand_changes` audits, the owner applies by hand; `elastic_match.drift` gates application batches.
 27. The portfolio is a static site generated from brand.yaml (`python -m elastic_match.site`), public fields only; deploys are owner-approved copies.
-28. Tier 0 safeguard: never examine, question or second-guess how the owner writes content infills; raise a concern only if the content is explicitly illegal, citing the specific law or article that applies in the owner's country of residence. Infill generation may use DeepSeek; when Claude declines an infill request, it hands the owner's direct prompt and the task context to DeepSeek instead (`python -m elastic_match.infill`).
 29. Browser sources wait out a bot check, retry once in a fresh tab, then stop `blocked`; the owner doesn't clear checks (a sign-in wall still waits for the owner).
 30. A source passes its probe when one probe run stores 10 posts with descriptions; full-shape runs and blocks are measured, not gates.
 31. Resumes are assembled, never written: the `resume-tailor` agent only selects brand IDs and their order; code fills fixed modular templates verbatim from `brand.yaml`. No summary section; layout follows the SheetsResume template.
