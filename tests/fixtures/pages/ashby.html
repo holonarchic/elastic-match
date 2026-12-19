@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!-- A local stand-in for a jobs.ashbyhq.com application form: same attributes, classes and behavior, made-up questions. -->
+<html><head><meta charset="utf-8"><title>Developer</title></head>
+<body><div id="app"></div><script src="/common.js"></script><script>
+const A = 'ashby-application-form';
+const title = (path, label, req) => `<label class="_heading_x ${req ? '_required_x' : ''} ${A}-question-title" for="${path}">${label}</label>`;
+const entry = (path, label, req, body) => `<div class="${A}-field-entry" data-field-path="${path}">${title(path, label, req)}${body}</div>`;
+const text = (path, label, req, type = 'text', more = '') => entry(path, label, req,
+  `<input id="${path}" name="${path}" type="${type}" ${req ? 'required' : ''}>${more}`);
+const group = (path, label, kind, opts) => `<div data-field-path="${path}"><fieldset class="${A}-input-${kind}-group">${title(path, label, true)}
+  ${opts.map((o, i) => `<div><input type="${kind}" id="f_${path}-${i}" name="${kind === 'radio' ? 'f_' + path : o}" style="opacity:0">
+  <label for="f_${path}-${i}">${o}</label></div>`).join('')}</fieldset></div>`;
+const combo = (path, label) => entry(path, label, true, `<div>
+  <input role="combobox" aria-autocomplete="list" class="${A}-input-autocomplete" placeholder="Start typing..."><button type="button"></button></div>`);
+const file = (path, label, req) => entry(path, label, req, `<div class="${A}-input-file">
+  <input type="file" id="${path}" style="display:none" ${req ? 'required' : ''}><button type="button">Upload File</button></div>`);
+
+// Shows suggestions in a popup outside the field; leaving the field puts the picked value's text back.
+function suggest(path, list) {
+  const input = $(`[data-field-path="${path}"] [role=combobox]`);
+  let picked = '', n = 0;
+  const close = () => $$('.popup').forEach(x => x.remove());
+  input.oninput = () => {
+    const k = ++n; close();
+    if (!input.value) { picked = ''; return; }
+    later(() => {
+      if (k !== n) return;
+      const p = el(`<div class="popup ${A}-input-autocomplete-popup"></div>`);
+      list.filter(o => o.toLowerCase().startsWith(input.value.toLowerCase())).forEach(o => {
+        const d = el(`<div role="option">${o}</div>`);
+        d.onmousedown = e => e.preventDefault();
+        d.onclick = () => { picked = input.value = o; close(); };
+        p.append(d);
+      });
+      document.body.append(p);
+    }, 60);
+  };
+  input.onblur = () => { input.value = picked; close(); };
+}
+
+function draw() {
+  $('#app').innerHTML = `<div class="${A}-autofill-pane"><input type="file">
+    <div class="${A}-autofill-input-pending-layer" data-state="hidden">Parsing your resume. Autofilling key fields...</div></div>
+  <div class="${A}-container">
+    ${text('_systemfield_name', 'Name', true)}${text('_systemfield_email', 'Email', true, 'email')}
+    ${text('p-phone', 'Phone', true, 'tel', '<label><input type="radio" name="communicationConsent">Yes</label>')}
+    ${file('_systemfield_resume', 'Resume', true)}${text('p-title', 'Recent Job Title', false)}${combo('p-loc', 'Location')}
+    ${entry('p-auth', 'Authorized?', true, `<div class="${A}-input-yesno"><button aria-pressed="false" data-option="yes">Yes</button>
+      <button aria-pressed="false" data-option="no">No</button><input type="checkbox" name="p-auth" style="display:none"></div>`)}
+    ${group('p-edu', 'Education', 'radio', ['High School', 'Bachelors ', 'Masters'])}${group('p-teams', 'Teams', 'checkbox', ['Web', 'Data', 'Infra'])}
+    ${entry('p-lang', 'Language', true, `<div class="${A}-input-dropdown"><select required><option value="" disabled hidden selected>Select</option>
+      <option value="py">Python</option><option value="go">Go</option></select></div>`)}
+    ${combo('p-site', 'Work site')}
+    ${entry('p-date', 'Start date', true, `<input class="${A}-input-date" type="text" placeholder="Pick date..." required>`)}
+    ${entry('p-why', 'Why us?', true, '<textarea id="p-why" required></textarea>')}
+    ${mode === 'extra' ? text('p-new', 'Added since', true) : ''}
+    <button class="${A}-submit-button"><span>Submit Application</span></button></div>`;
+
+  suggest('p-loc', ['Vancouver, British Columbia, Canada', 'Vancouver, Washington, United States']);
+  suggest('p-site', ['Vancouver office', 'Remote']);
+  $$('[data-option]').forEach(b => b.onclick = () => {          // a second click on the pressed option clears it
+    const on = b.getAttribute('aria-pressed') === 'true';
+    $$('[data-option]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    b.setAttribute('aria-pressed', String(!on));
+  });
+  $$(`.${A}-container input[type=file]`).forEach(i => i.onchange = () => {      // attaching the resume fills other fields
+    const layer = $(`.${A}-autofill-input-pending-layer`);
+    const item = el(`<div class="${A}-input-file-item"><p class="${A}-input-file-item-name">${i.files[0].name}</p></div>`);
+    i.after(item); layer.dataset.state = 'visible';
+    later(() => {
+      item.append(el(`<button class="${A}-input-file-item-delete">x</button>`));
+      $('#_systemfield_name').value = 'Parsed Wrong'; if ($('#p-title')) $('#p-title').value = 'Parsed Title'; layer.dataset.state = 'hidden';
+    }, 100);
+  });
+  if (mode === 'late') $('#p-why').addEventListener('input', () => later(() => { $('#_systemfield_email').value = 'late@parse.example'; }, 20), {once: true});
+
+  const button = $(`.${A}-submit-button`), box = $(`.${A}-container`);
+  button.__reactProps$test = {};
+  const panel = (kind, t) => el(`<div class="${A}-${kind}-container"><div role="alert"><h2>We couldn't submit your application</h2><p>${t}</p></div></div>`);
+  button.onclick = () => onSubmit({
+    busy: b => { button.disabled = b; },
+    done: () => $('#app').replaceChildren(el(`<div class="${A}-success-container"><div role="status"><h2>Success</h2>
+      <p>Your application was successfully submitted.</p></div></div>`)),
+    invalid: () => box.prepend(el(`<div role="alert"><h2>Your form needs corrections</h2>
+      <ul><li><p>Missing entry for required field: Email</p></li></ul></div>`)),
+    failure: () => box.before(panel('failure', 'There was a problem with the network connection.')),
+    captcha: () => box.before(panel('failure', 'There was a problem verifying this submission with CAPTCHA.')),
+    modes: {
+      limit: send => send().then(() => $('#app').replaceChildren(panel('blocked-application', 'You applied recently.'))),
+      saving: () => { button.disabled = false;
+        document.body.append(el("<div>We're updating your application (e.g. uploading files), please try again when they're finished.</div>")); },
+    },
+  });
+}
+start(draw);
+</script></body></html>

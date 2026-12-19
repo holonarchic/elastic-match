@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!-- A local stand-in for a job-boards.greenhouse.io form: same IDs, classes and behavior, made-up questions. -->
+<html><head><meta charset="utf-8"><title>Developer</title>
+<style>
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .select__control { display: flex; border: 1px solid; width: 300px; min-height: 30px; }
+</style></head>
+<body><div id="app"></div><script src="/common.js"></script><script>
+const star = r => r ? '<span aria-hidden="true">*</span>' : '';
+const error = id => `<p id="${id}-error" class="helper-text helper-text--error" hidden></p>`;
+const text = (id, label, req, tag = 'input', extra = '') => `<div class="field-wrapper">
+  <label for="${id}" id="${id}-label">${label}${star(req)}</label>
+  <${tag} id="${id}" class="input" aria-required="${req}" ${extra}>${tag === 'textarea' ? '</textarea>' : ''}${error(id)}</div>`;
+const select = (id, label, req) => `<div class="field-wrapper"><div class="select">
+  <label for="${id}" id="${id}-label">${label}${star(req)}</label>
+  <div class="select-shell"><div class="select__control"><div class="select__value-container">
+  <input class="select__input" id="${id}" type="text" role="combobox" aria-expanded="false" aria-required="${req}" autocomplete="off">
+  </div></div></div>${error(id)}</div></div>`;
+const file = (id, label, req) => `<div class="field-wrapper">
+  <div role="group" class="file-upload" aria-labelledby="upload-label-${id}" aria-required="${req}">
+  <div id="upload-label-${id}">${label}</div><div class="file-upload__wrapper"><button type="button">Attach</button>
+  <label class="visually-hidden" for="${id}">Attach</label><input class="visually-hidden" id="${id}" type="file"></div></div></div>`;
+const boxes = (id, label, opts) => `<fieldset id="${id}" class="checkbox" aria-required="true"><legend>${label}</legend>${opts.map(([v, l]) =>
+  `<div class="checkbox__wrapper"><input type="checkbox" id="${id}_${v}" name="${id}" value="${v}"><label for="${id}_${v}">${l}</label></div>`
+  ).join('')}</fieldset>`;
+
+// react-select: a text input with the chosen value drawn beside it and a menu that exists only while open.
+function combo(id, {options = [], multi = false, search, onPick = () => {}, shows = o => o}) {
+  const input = document.getElementById(id), shell = input.closest('.select-shell');
+  const box = $('.select__value-container', shell), list = `react-select-${id}-listbox`;
+  let chosen = [], n = 0;
+  const paint = () => {
+    $$('.select__single-value, .select__multi-value', box).forEach(x => x.remove());
+    chosen.forEach(o => input.before(el(multi
+      ? `<div class="select__multi-value"><div class="select__multi-value__label">${o}</div></div>`
+      : `<div class="select__single-value">${shows(o)}</div>`)));
+  };
+  const close = () => {
+    $$('.select__menu', shell).forEach(m => m.remove());
+    input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-controls');
+  };
+  const open = opts => {
+    close();
+    input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', list);
+    const menu = el(`<div class="select__menu"><div role="listbox" id="${list}"></div></div>`);
+    opts.filter(o => !(multi && chosen.includes(o))).forEach(o => {
+      const d = el(`<div role="option">${o}</div>`);
+      d.onmousedown = e => e.preventDefault();
+      d.onclick = () => { chosen = multi ? [...chosen, o] : [o]; input.value = ''; paint(); close(); onPick(o); };
+      menu.firstChild.append(d);
+    });
+    shell.append(menu);
+  };
+  input.onkeydown = e => {
+    if (e.key === 'ArrowDown') open(options);
+    if (e.key === 'Escape') close();
+    if (e.key === 'Backspace' && !input.value) { chosen.pop(); paint(); }
+  };
+  input.onblur = () => { input.value = ''; close(); };
+  input.oninput = () => {
+    const q = input.value.trim().toLowerCase(), k = ++n;
+    if (!search) return open(options.filter(o => o.toLowerCase().includes(q)));
+    open([]); later(() => k === n && open(search(q)), 60);
+  };
+  return v => { chosen = v ? [v] : []; paint(); };
+}
+
+function draw() {
+  $('#app').innerHTML = `<form id="application-form" class="application--form">
+    ${text('first_name', 'First Name', true)}${text('email', 'Email', true)}
+    <fieldset class="phone-input">${select('country', 'Country', true)}${text('phone', 'Phone', true, 'input', 'type="tel"')}</fieldset>
+    ${select('candidate-location', 'Location (City)', true)}
+    ${file('resume', 'Resume/CV', true)}${file('cover_letter', 'Cover Letter', false)}
+    ${text('question_1', 'Website', false)}${text('question_2', 'Why us?', true, 'textarea')}
+    ${text('question_3', 'Years', false, 'input', mode === 'cut' ? 'maxlength="1"' : '')}
+    ${select('question_4', 'Time zone', true)}${select('question_5', 'Sponsorship?', true)}${select('question_6[]', 'Offices', false)}
+    ${boxes('question_7[]', 'AI guidelines', [['11', 'Acknowledge/Confirm'], ['12', 'Ask me <a href="/elsewhere">later</a>']])}
+    ${mode === 'extra' ? text('question_new', 'Added since', true) : ''}
+    <div class="application--submit"><button type="submit" aria-disabled="false">Submit application</button></div>
+    <div class="application--turnstile"></div></form>`;
+
+  const setCountry = combo('country', {options: ['United States +1', 'Canada +1', 'United Kingdom +44']});
+  $('#phone').oninput = e => {          // intl-tel-input: the country follows the dial and area code
+    const d = e.target.value.replace(/[^\d+]/g, '');
+    if (mode === 'national' && d.length === 12) { e.target.value = d.slice(2); return; }
+    setCountry(/^\+1(604|416)/.test(d) ? 'Canada' : d.startsWith('+1') ? 'United States' : d.startsWith('+44') ? 'United Kingdom' : null);
+  };
+  const cities = ['Vancouver, British Columbia, Canada', 'Vancouver, Washington, United States', 'North Vancouver, British Columbia, Canada'];
+  combo('candidate-location', {search: q => cities.filter(c => c.toLowerCase().includes(q)), onPick: o => { window.place = o; }});
+  combo('question_4', {options: ['Pacific Time (no DST)', 'Pacific Time', 'Eastern Time ']});
+  combo('question_5', {options: ['Yes', 'No'], shows: o => mode === 'flip' ? 'Yes' : o});
+  combo('question_6[]', {options: ['Vancouver', 'Toronto', 'Remote'], multi: true});
+  $$('input[type=file]').forEach(i => i.onchange = () => {      // the input goes away once a file is attached
+    const name = i.files[0].name, w = i.closest('.file-upload__wrapper');
+    w.innerHTML = '<div class="file-upload__progressbar" role="progressbar"></div>';
+    later(() => { w.innerHTML = `<div class="file-upload__filename"><p>${name}</p><button type="button" aria-label="Remove file"></button></div>`; }, 60);
+  });
+
+  const button = $('button[type=submit]'), ts = $('.application--turnstile');
+  button.__reactProps$test = {};
+  if (mode.startsWith('turnstile')) {   // the button waits for Turnstile's token
+    button.disabled = true;
+    ts.addEventListener('solved', () => { button.disabled = false; });
+    turnstile(ts, mode === 'turnstile_clears' ? 250 : 0);
+  }
+  const before = html => $('.application--submit').before(el(html));
+  const flash = t => before(`<p id="submit-error" class="helper-text helper-text--error">${t}</p>`);
+  $('#application-form').onsubmit = e => {
+    e.preventDefault();
+    onSubmit({
+      busy: b => { button.disabled = b; },
+      done: () => location.assign(location.pathname + '/confirmation'),
+      invalid: () => { const p = $('#email-error'); p.hidden = false; p.textContent = `${$('#email').value} is not a valid email`; },
+      failure: () => flash('Something went wrong. Please try again.'),
+      captcha: () => flash('CAPTCHA verification failed. Please try again.'),
+      modes: {code: send => send().then(() => before(`<fieldset id="email-verification">
+        <legend>Enter the code sent to ${$('#email').value}</legend><input id="security-input-0" aria-required="true"></fieldset>`))},
+    });
+  };
+}
+start(draw);
+</script></body></html>
