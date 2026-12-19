@@ -143,3 +143,7 @@ The standard process for probing a new source is the `source-probe` skill (`.cla
 - Sourcing handoff, part 2 (the five new job sources, their review findings and the open choices): [handoffs/sourcing-2026-12-13b.md](handoffs/sourcing-2026-12-13b.md).
 - Part 3 (probing the five sources: LinkedIn passed, the fetcher fixes, the status and next steps for Indeed, Glassdoor, HN Hiring and YC): [handoffs/sourcing-2026-12-13c.md](handoffs/sourcing-2026-12-13c.md).
 - **Latest, part 4** (the four remaining probes in parallel: Indeed, YC and hn_whoishiring passed, hnhiring retired, Glassdoor merged but unprobed after an interactive Cloudflare check, decision 29): [handoffs/sourcing-2026-12-13d.md](handoffs/sourcing-2026-12-13d.md).
+
+## 2026-12-18: auto-apply handoff
+
+- **Latest:** auto-apply is built and off by default; the first real submission stopped at Greenhouse's emailed code, and a mailbox for applications is next: [handoffs/autoapply-2026-12-18.md](handoffs/autoapply-2026-12-18.md).
