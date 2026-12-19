@@ -1,2 +1,0 @@
-# Built site: regenerate with `python -m autojob.site build`; deploying is a separate, owner-approved step.
-dist/
