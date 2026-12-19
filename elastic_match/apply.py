@@ -5,6 +5,7 @@
     python -m elastic_match.apply list [--status queued] [--limit 50]
     python -m elastic_match.apply submitted --app N [--at ISO] [--evidence PATH]   # the owner submitted it
     python -m elastic_match.apply unpark --app N                   # back in line, e.g. once its answer is in the bank
+    python -m elastic_match.apply reopen --app N --not-sent        # owner only: the page said it wasn't sent, so send it again
     python -m elastic_match.apply withdraw --app N | failed --app N [--note N]
     python -m elastic_match.apply outcome --app N --stage STAGE [--at ISO] [--note N] [--source email|manual]
     python -m elastic_match.apply silence [--days N]               # mark submitted apps with no reply as silence
@@ -33,7 +34,8 @@ Statuses before a reply can come in:
     queued, ready -> parked (with a reason) -> queued; queued, ready, parked -> closed (posting gone)
 
 `submitting` is set before the click and only one caller can set it. From there, and from `unconfirmed`,
-nothing leads back into the line: only `submitted`, `failed` or `withdraw` resolves it.
+nothing leads back into the line by itself: `submitted`, `failed` or `withdraw` resolves it, or the owner
+reopens one that the page said wasn't sent.
 """
 from __future__ import annotations
 
@@ -294,6 +296,17 @@ def unpark(conn, app_id: int) -> dict:
     return _set_status(conn, app_id, "queued", ("parked",))
 
 
+def reopen(conn, app_id: int, note: str | None = None) -> dict:
+    """The owner's call, never the run's: the page said it wasn't sent, so it may go out again. Back to `queued`,
+    where its resume can be replaced. The saved form is dropped, so it can't become `ready` on its old answers."""
+    r = _set_status(conn, app_id, "queued", ("unconfirmed", "failed"), note=note or "reopened by the owner: not sent",
+                    sets=", attempted_at = NULL")
+    if r["status"] == "ok":
+        conn.execute("DELETE FROM application_forms WHERE application_id = ?", (app_id,))
+        conn.commit()
+    return r
+
+
 def submitting(conn, app_id: int) -> dict:
     """The guard against applying twice: call it right before the click, and click only on `ok`. Committed on
     return, so a crash after it leaves the row `submitting`, which is never picked up again."""
@@ -388,7 +401,7 @@ def listing(conn, status: str | None = None, limit: int = 50) -> list[dict]:
 def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="python -m elastic_match.apply")
-    ap.add_argument("cmd", choices=["queue", "autoqueue", "list", "resume", "unpark", "submitted", "withdraw", "failed", "outcome",
+    ap.add_argument("cmd", choices=["queue", "autoqueue", "list", "resume", "unpark", "reopen", "submitted", "withdraw", "failed", "outcome",
                                     "silence"])
     ap.add_argument("--post")
     ap.add_argument("--app", type=int)
@@ -405,8 +418,11 @@ def main(argv=None) -> int:
     ap.add_argument("--source", default="manual")
     ap.add_argument("--days", type=int)
     ap.add_argument("--limit", type=int, default=50)
+    ap.add_argument("--not-sent", action="store_true", help="reopen: the page itself said it wasn't sent")
     ap.add_argument("--db")
     a = ap.parse_args(argv)
+    if a.cmd == "reopen" and not a.not_sent:
+        ap.error("reopen needs --not-sent: only for an application the page said wasn't sent")
     conn = db.connect(a.db)
     if a.cmd == "queue":
         out = queue(conn, a.post, resume=a.variant, hypothesis=a.hypothesis, arm=a.arm, channel=a.channel, note=a.note)
@@ -421,6 +437,8 @@ def main(argv=None) -> int:
         out = submitted(conn, a.app, a.at, a.evidence)
     elif a.cmd == "unpark":
         out = unpark(conn, a.app)
+    elif a.cmd == "reopen":
+        out = reopen(conn, a.app, a.note)
     elif a.cmd == "withdraw":
         out = withdraw(conn, a.app, a.note)
     elif a.cmd == "failed":

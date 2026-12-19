@@ -508,3 +508,22 @@ def test_cli(conn, cfg, tmp_path, capsys):
     assert _row(conn, int(app))["evidence"] == "e.png"
     cfg["autoqueue"] = False
     assert cli("autoqueue") == (0, {"status": "off"})
+
+
+def test_reopen_is_explicit_and_starts_over(conn, tmp_path, capsys):
+    i = apply.queue(conn, P1)["app_id"]
+    assert apply.reopen(conn, i)["status"] == "bad_state"
+    apply.ready(conn, i), apply.submitting(conn, i), apply.unconfirmed(conn, i)
+    conn.execute("INSERT INTO application_forms VALUES (?, '{}', 't')", (i,))
+    _variant(conn, "v-new", P1)
+    conn.commit()
+    args = ["reopen", "--app", str(i), "--db", str(tmp_path / "t.db")]
+    with pytest.raises(SystemExit):
+        apply.main(args)
+    assert apply.main([*args, "--not-sent"]) == 0
+    a = conn.execute("SELECT status, attempted_at, note FROM applications WHERE id = ?", (i,)).fetchone()
+    assert (a["status"], a["attempted_at"]) == ("queued", None) and "not sent" in a["note"]
+    assert conn.execute("SELECT COUNT(*) FROM application_forms").fetchone()[0] == 0        # prepare has to run again
+    assert apply.set_resume(conn, i, "v-new")["status"] == "ok"
+    apply.submitted(conn, i)
+    assert apply.reopen(conn, i)["status"] == "bad_state"

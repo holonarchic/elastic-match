@@ -280,7 +280,7 @@ def test_submitted(site, ats):
     ("ashby", "crash", "unconfirmed", "closed or crashed"),
     ("greenhouse", "captcha", "bot_check", "CAPTCHA"),
     ("ashby", "captcha", "bot_check", "CAPTCHA"),
-    ("greenhouse", "code", "bot_check", "security code"),
+    ("greenhouse", "code", "needs_code", "security code"),
     ("ashby", "challenge_stays", "bot_check", "recaptcha after the click"),
     ("greenhouse", "challenge_clears", "submitted", ""),
 ])
@@ -311,6 +311,43 @@ def test_before_click_refuses(site):
     page, f, _ = do_fill(site, "greenhouse", only=())
     r = submit.submit(page, f, before_click=lambda: None, limits=FAST)
     assert (r.status, r.clicked) == ("failed", False) and site.clicks == [] and page.evaluate("window.clicks") == 0
+
+
+# --- the emailed code ---------------------------------------------------------------------------------
+
+def give(site, page, f, code):
+    return submit.enter_code(page, f, code, shots=site.root / "shots", limits=FAST)
+
+
+@pytest.mark.parametrize("mode, clicks", [("code", 2), ("code_one", 2), ("code_auto", 1)])     # auto: the page sends it itself
+def test_code_is_entered_and_sent_once(site, mode, clicks):
+    page, f, _ = do_submit(site, "greenhouse", mode)
+    assert submit.resume_after_check(page, f, limits=FAST).status == "needs_code"      # looking never clicks
+    r = give(site, page, f, "A1b2C3d4")
+    assert (r.status, r.clicked) == ("submitted", True), r
+    assert len(site.clicks) == clicks and len(site.landed) == 2 and len(site.calls) == 1
+    assert give(site, page, f, "A1b2C3d4").status == "submitted" and len(site.clicks) == clicks   # nothing left to click
+
+
+@pytest.mark.parametrize("mode", ["code", "code_auto"])
+def test_wrong_code_asks_again(site, mode):
+    page, f, _ = do_submit(site, "greenhouse", mode)
+    r = give(site, page, f, "XXXXXXXX")
+    assert r.status == "needs_code" and "didn't take" in r.note and "XXXX" not in r.note and len(site.landed) == 2
+    r = give(site, page, f, "short")
+    assert r.status == "needs_code" and "doesn't fit" in r.note and len(site.landed) == 2
+    if mode == "code":
+        assert give(site, page, f, "A1b2C3d4").status == "submitted" and len(site.landed) == 3
+
+
+def test_code_without_an_answer_is_unconfirmed(site):
+    page, f, _ = do_submit(site, "greenhouse", "code_silent")
+    assert give(site, page, f, "A1b2C3d4").status == "unconfirmed" and len(site.landed) == 2
+
+
+def test_code_needs_a_tab_that_was_submitted(site):
+    page, f, _ = do_fill(site, "greenhouse", "code", only=())
+    assert give(site, page, f, "A1b2C3d4").status == "unconfirmed" and site.clicks == site.landed == []
 
 
 # --- bot checks ---------------------------------------------------------------------------------------
@@ -406,13 +443,13 @@ def test_run_one_refuses(site, conn):
 @pytest.mark.parametrize("ats, mode, status, loads, clicks", [
     ("greenhouse", "blocked_clears", "submitted", 1, 1), ("greenhouse", "turnstile_clears", "submitted", 1, 1),
     ("ashby", "blocked_stays", "bot_check", 2, 0), ("greenhouse", "turnstile_stays", "bot_check", 2, 0),   # one fresh tab
-    ("greenhouse", "challenge_stays", "bot_check", 1, 1), ("greenhouse", "code", "bot_check", 1, 1),       # no retry
+    ("greenhouse", "challenge_stays", "bot_check", 1, 1), ("greenhouse", "code", "needs_code", 1, 1),      # no retry
 ])
 def test_run_one_bot_checks(site, conn, ats, mode, status, loads, clicks):
     r = run(site, conn, app(conn, ats, form(ats, mode, only=())), do_submit=True, before_click=site.before)
     assert (r.status, len(site.loads), len(site.clicks), len(site.calls)) == (status, loads, clicks, clicks), r
     assert r.clicked == bool(clicks)
-    if status == "bot_check":
+    if status in ("bot_check", "needs_code"):
         assert site.context.pages == [r.page]                  # only the last tab is left, open for the owner
 
 

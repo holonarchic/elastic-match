@@ -15,6 +15,9 @@ for the owner is a bot check that outlasts its retry: its tab stays open while t
 looked at between applications, and gets `owner_wait_s` at the end. Whatever happens after the click, an
 application is never sent again: without a definite answer from the page it ends up `unconfirmed`.
 
+A site that emails a security code gets it the same way (decision 34): the tab stays open, the run asks for the
+code through elastic_match.codes, and types it in once the session, or the owner, has given it.
+
 Prints compact JSON: IDs, counts and reasons, never answers.
 """
 from __future__ import annotations
@@ -27,10 +30,11 @@ import traceback
 from collections import Counter
 from dataclasses import dataclass
 
-from elastic_match import answers, apply, db
+from elastic_match import answers, apply, codes, db
 
 OWNER_WAIT_S = 300
 POLL = 3.0
+MAX_CODES = 3               # codes to try in one tab before it's left to the owner
 
 
 # --- before the browser ----------------------------------------------------------------------
@@ -104,6 +108,8 @@ def retry(conn) -> dict:
 class _Held:
     app_id: int
     page: object
+    code: bool = False      # it waits for an emailed code, not for a bot check
+    tries: int = 0          # codes the form has turned down
 
 
 class Run:
@@ -121,6 +127,13 @@ class Run:
         return self.conn.execute("SELECT status FROM applications WHERE id = ?", (app_id,)).fetchone()[0]
 
     def go(self) -> dict:
+        codes.drop(self.conn)               # left by a run that died with its tabs
+        try:
+            return self.work()
+        finally:
+            codes.drop(self.conn)
+
+    def work(self) -> dict:
         while True:
             self.look_at_held()
             a = apply.next_application(self.conn, ready_only=True)
@@ -163,7 +176,7 @@ class Run:
                 apply.failed(conn, app_id, note=note)
             elif now == "submitting":
                 apply.unconfirmed(conn, app_id, note=note)
-            if r.status == "bot_check":
+            if r.status in ("bot_check", "needs_code"):
                 self.hold(app_id, r)
             elif r.page is not None:
                 self.close(r.page)
@@ -179,25 +192,60 @@ class Run:
         a = self.conn.execute("SELECT status, parked_reason FROM applications WHERE id = ?", (app_id,)).fetchone()
         self.done[app_id] = {"state": a["status"], **({"reason": a["parked_reason"]} if a["parked_reason"] else {}), **more}
 
-    # --- bot checks that outlast their retry ---
+    # --- tabs left open: bot checks that outlast their retry, and emailed codes ---
 
     def hold(self, app_id: int, r) -> None:
-        if r.page is None or app_id in self.called:
+        code = r.status == "needs_code"
+        if r.page is None or (app_id in self.called and not code):
             self.close(r.page)
             return
-        self.called.add(app_id)
-        self.held.append(_Held(app_id, r.page))
-        print(f"[autoapply] application {app_id}: a bot check needs you, in the open browser window", file=sys.stderr, flush=True)
+        h = _Held(app_id, r.page)
+        self.held.append(h)
+        self.ask_code(h) if code else self.call_owner(h)
+
+    def call_owner(self, h: _Held, what: str = "a bot check") -> None:
+        self.called.add(h.app_id)
+        print(f"[autoapply] application {h.app_id}: {what} needs you, in the open browser window", file=sys.stderr, flush=True)
+
+    def ask_code(self, h: _Held) -> None:
+        h.code = True
+        if h.tries >= MAX_CODES:
+            self.call_owner(h, "an emailed security code")
+            return
+        codes.ask(self.conn, h.app_id, h.tries)
+        print(f"[autoapply] application {h.app_id}: the site emailed a security code; pass it on with "
+              f"`python -m elastic_match.codes give --app {h.app_id} --code ...`", file=sys.stderr, flush=True)
 
     def look_at_held(self) -> bool:
-        """Move on every held tab the owner has cleared. True if any was."""
+        """Move on every held tab the owner has cleared or a code has come for. True if any moved."""
         moved = False
         for h in list(self.held):
+            if h.code and self.status(h.app_id) not in apply.IN_DOUBT:      # settled or withdrawn by the owner meanwhile
+                self.held.remove(h)
+                codes.drop(self.conn, h.app_id)
+                self.record(h.app_id)
+                self.close(h.page)
+                continue
             form, _ = self.filler.load(self.conn, h.app_id)
-            r = self.filler.resume_after_check(h.page, form)
+            code = codes.take(self.conn, h.app_id) if h.code else None
+            if code:
+                r = self.filler.enter_code(h.page, form, code, shots=db.DATA / "applications" / str(h.app_id))
+                h.tries += 1
+                moved = True
+            else:
+                r = self.filler.resume_after_check(h.page, form)
+            if r.status == "needs_code":
+                if code or not h.code:          # turned down, or the code step came up behind a bot check
+                    self.ask_code(h)
+                continue
             if r.status == "bot_check":
+                if h.code:
+                    h.code = False
+                    codes.drop(self.conn, h.app_id)
+                    self.call_owner(h)
                 continue
             self.held.remove(h)
+            codes.drop(self.conn, h.app_id)
             moved = True
             if r.clicked or self.status(h.app_id) in apply.IN_DOUBT:
                 if r.status == "submitted":
@@ -215,7 +263,8 @@ class Run:
                 if r.status == "filled" and apply.room_today(self.conn):    # the check only counts in this tab, so go on here
                     shots = db.DATA / "applications" / str(h.app_id)
                     self.attempt(h.app_id, lambda claim, h=h, form=form: self.filler.submit(h.page, form, before_click=claim, shots=shots))
-            self.close(h.page)
+            if not any(x.page is h.page for x in self.held):        # unless sending it there left it waiting again
+                self.close(h.page)
         return moved
 
     def wait_for_owner(self) -> bool:

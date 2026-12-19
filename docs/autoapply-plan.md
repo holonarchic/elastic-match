@@ -33,6 +33,7 @@ queued -> read form -> resolve answers -> ready -> fill -> submit -> submitted
 | Required written answer | The `answer-writer` subagent writes it from the brand inventory; submitted without review, lists it in the digest |
 | Required fact, no direct answer | Tries everything first: brand, bank, an answer that follows from them, then a neutral option the form offers ("Prefer not to say", "Other", "N/A"). Parks only when none of these exists; facts are never guessed |
 | Bot check | Waits for it to clear and retries once in a fresh tab. If it's still there, leaves that window open, notifies the owner and carries on with the next application. Parked if not cleared by the end of the run |
+| Security code by email (Greenhouse) | Keeps the tab open and asks the session for the code through `elastic_match.codes`, carries on with the next application, and types the code in once given (decision 34). Stays `unconfirmed` if none comes by the end of the run |
 | Channel not switched on | Never picked up; stays queued for the owner to submit by hand |
 | No confirmation after the click | Marks it `unconfirmed`, never retries it |
 | Posting gone | Marks it `closed` |
@@ -162,7 +163,7 @@ base --+-- A matching --------+
 | `application_answers` rows: application, question ID, value, where it came from | C | D |
 | `fit_scores.brand_version` = the current inventory version | A | B |
 | `apply.next_application(conn)` and the status changes | B | Join |
-| `submit.fill(...)` and `submit.submit(...)`, returning `filled`, `submitted`, `unconfirmed`, `bot_check` or `failed` | D | Join |
+| `submit.fill(...)` and `submit.submit(...)`, returning `filled`, `submitted`, `unconfirmed`, `bot_check`, `needs_code` or `failed` | D | Join |
 
 - C is the largest and sets the pace. A is the smallest.
 - No silo waits for another: D tests against hand-written answers, and B against made-up scores.

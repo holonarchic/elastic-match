@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from elastic_match import answers, apply, autoapply, db
+from elastic_match import answers, apply, autoapply, codes, db
 
 
 @pytest.fixture
@@ -207,6 +207,100 @@ def test_bot_check_after_click_not_cleared_stays_unconfirmed(conn):
     f = Filler({i: res("bot_check", True, Page())})
     go(conn, f)
     assert f.sent == [i] and _status(conn, i)[0] == "unconfirmed"
+
+
+# --- emailed codes ----------------------------------------------------------------------------------
+
+class CodeFiller(Filler):
+    """Stands in for the code step: `results` are what each code leads to, `look` what's seen while waiting."""
+
+    def __init__(self, script, results=(), **kw):
+        super().__init__(script, **kw)
+        self.results, self.codes = list(results), []
+
+    def enter_code(self, page, form, code, *, shots):
+        assert not page.closed
+        self.codes.append(code)
+        return self.results.pop(0)
+
+    def resume_after_check(self, page, form):
+        return self.resumed.pop(0) if self.resumed else res("needs_code", True, page)
+
+
+def go_with_mail(conn, filler, mail):
+    """Run while someone answers each request with the next code in `mail`."""
+    seen, t = [], iter(range(0, 10_000, 3))
+
+    def sleep(_):
+        for w in codes.waiting(conn):
+            seen.append(w)
+            if mail:
+                assert codes.give(conn, w["app_id"], mail.pop(0))["status"] == "ok"
+    return autoapply.Run(conn, None, filler, sleep=sleep, clock=lambda: next(t)).go(), seen
+
+
+def test_code_is_passed_to_the_waiting_tab(conn):
+    i, b, page = _app(conn, 1), _app(conn, 2), Page()
+    f = CodeFiller({i: res("needs_code", True, page), b: res("submitted", True)}, [res("submitted", True, page)])
+    out, seen = go_with_mail(conn, f, ["A1b2 C3d4"])
+    assert f.order == [i, b] and f.codes == ["A1b2C3d4"] and page.closed and _status(conn, i) == ("submitted", None)
+    assert seen[0]["company"] == "Co 1" and seen[0]["since"] and seen[0]["tries"] == 0
+    assert codes.waiting(conn) == [] and "A1b2" not in str(out)
+
+
+def test_turned_down_codes_are_asked_for_again_up_to_a_limit(conn, capsys):
+    i, page = _app(conn, 1), Page()
+    f = CodeFiller({i: res("needs_code", True, page)}, [res("needs_code", True, page)] * 3)
+    _, seen = go_with_mail(conn, f, ["AAAA", "BBBB", "CCCC", "DDDD"])
+    assert f.codes == ["AAAA", "BBBB", "CCCC"] and [w["tries"] for w in seen] == [0, 1, 2]
+    assert _status(conn, i)[0] == "unconfirmed" and f.sent == [i] and page.closed
+    err = capsys.readouterr().err
+    assert "needs you" in err and "AAAA" not in err
+
+
+def test_no_code_in_time_stays_unconfirmed(conn):
+    i, page = _app(conn, 1), Page()
+    go_with_mail(conn, CodeFiller({i: res("needs_code", True, page)}), [])
+    assert _status(conn, i)[0] == "unconfirmed" and page.closed and codes.waiting(conn) == []
+
+
+def test_code_is_not_entered_once_withdrawn(conn):
+    i, page = _app(conn, 1), Page()
+    f = CodeFiller({i: res("needs_code", True, page)})
+    t = iter(range(0, 10_000, 3))
+
+    def sleep(_):
+        codes.give(conn, i, "A1b2C3d4")
+        apply.withdraw(conn, i)
+    autoapply.Run(conn, None, f, sleep=sleep, clock=lambda: next(t)).go()
+    assert f.codes == [] and page.closed and _status(conn, i)[0] == "withdrawn"
+
+
+def test_code_step_behind_a_bot_check(conn):
+    i, page = _app(conn, 1), Page()
+    f = CodeFiller({i: res("bot_check", True, page)}, [res("submitted", True, page)])
+    go_with_mail(conn, f, ["A1b2C3d4"])
+    assert f.codes == ["A1b2C3d4"] and _status(conn, i)[0] == "submitted"
+
+
+def test_code_step_after_a_check_cleared_in_the_same_tab(conn):
+    i, page = _app(conn, 1), Page()
+    f = CodeFiller({i: res("bot_check", page=page)}, [res("submitted", True, page)], resumed=[res("filled", page=page)])
+    f.same_tab = res("needs_code", True, page)
+    go_with_mail(conn, f, ["A1b2C3d4"])                 # enter_code checks that the tab is still open
+    assert f.sent == [i] and f.codes == ["A1b2C3d4"] and _status(conn, i)[0] == "submitted"
+
+
+def test_give_checks_the_request(conn, tmp_path, capsys):
+    i = _app(conn, 1)
+    assert codes.give(conn, i, "A1b2C3d4")["status"] == "not_waiting"
+    codes.ask(conn, i)
+    assert codes.give(conn, i, "<b>12345678</b>")["status"] == "bad_code"
+    db_args = ["--db", str(tmp_path / "t.db")]
+    assert codes.main(["waiting", *db_args]) == 0 and codes.main(["give", "--app", str(i), "--code", "A1b2C3d4", *db_args]) == 0
+    assert "A1b2" not in capsys.readouterr().out
+    assert codes.give(conn, i, "ZZZZZZZZ")["status"] == "not_waiting"           # the first one counts
+    assert codes.take(conn, i) == "A1b2C3d4" and codes.take(conn, i) is None
 
 
 # --- switches and preparation ----------------------------------------------------------------------

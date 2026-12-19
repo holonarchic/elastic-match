@@ -4,13 +4,16 @@ answers, read it back, and, only when told to, submit it once.
     python -m elastic_match.submit fill --app N [--headless]     # fill and check only; no command submits
 
     fill(page, form, answers)             -> filled | failed | bot_check
-    submit(page, form, before_click=f)    -> submitted | failed | bot_check | unconfirmed
+    submit(page, form, before_click=f)    -> submitted | failed | bot_check | needs_code | unconfirmed
+    enter_code(page, form, code)          -> the same, after typing the code the site emailed
     resume_after_check(page, form)        -> the same, once the owner has cleared a bot check in the tab
     run_one(conn, app_id, session, ...)   -> fill, then submit if asked; writes nothing to SQLite
 
 The one rule everything else bends to: the submit button is clicked at most once per application. `before_click`
 runs right before that click, and from then on anything that isn't a definite outcome is `unconfirmed`. `failed`
 after the click means the page said the form wasn't sent. `Result.clicked` tells the two sides of it apart.
+The one exception is the site's own second step: Greenhouse may hold the application back until a code it emailed
+is entered (`needs_code`), and `enter_code` then clicks the same button, only while that step is showing.
 
 Bot checks are waited out, never solved, clicked through or bypassed. One that stays before the click gets one
 fresh tab (run_one); one that comes after the click gets none, since that could apply twice. The tab stays open
@@ -80,7 +83,7 @@ def _limits(limits: Limits | None) -> Limits:
 
 @dataclass
 class Result:
-    status: str                           # filled | submitted | unconfirmed | bot_check | failed
+    status: str                           # filled | submitted | unconfirmed | bot_check | needs_code | failed
     questions: tuple[str, ...] = ()       # the question IDs a failure is about
     note: str = ""
     screenshot: str | None = None         # relative to the repo root when it's inside it
@@ -184,6 +187,7 @@ class _Traffic:
     def __init__(self, page, form: Form):
         self.page, self.domain = page, ".".join((urlsplit(form.url).hostname or "").split(".")[-2:])
         self.open, self.last, self.crashed = set(), time.monotonic(), False
+        self.count = 0                                # requests started so far
         self.uploader = form.ats != "greenhouse"      # Greenhouse loses a file attached before its upload keys load
         self._on = {"request": self._start, "requestfinished": self._end, "requestfailed": self._end,
                     "crash": self._crash}
@@ -200,6 +204,7 @@ class _Traffic:
     def _start(self, r):
         if r.resource_type in ("fetch", "xhr") and (urlsplit(r.url).hostname or "").endswith(self.domain):
             self.open.add(r)
+            self.count += 1
             self.last = time.monotonic()
 
     def _end(self, r):
@@ -683,9 +688,13 @@ def _scrub(page, text: str) -> str:
     return _norm(re.sub(r"\S+@\S+|\+?\d[\d\s().-]{6,}\d", "[...]", text))[:300]
 
 
-def _outcome(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None) -> Result:
-    """Watch the page after the click until it says what happened. Never clicks."""
-    def result(status, note="", questions=(), shot="after-click"):
+def _outcome(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None, sent: int | None = None) -> Result:
+    """Watch the page after the click until it says what happened. Never clicks. `sent` is set once a code was
+    entered: the requests made before that. The code step still showing then means nothing until the site has
+    answered a later one."""
+    known = {q.id for q in form.questions}
+
+    def result(status, note="", questions=(), shot="after-click" if sent is None else "after-code"):
         return Result(status, tuple(questions), note, _shoot(page, shots, shot), True, page)
 
     end, held, last = time.monotonic() + lim.outcome, None, None
@@ -698,11 +707,18 @@ def _outcome(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None) -
             check = None if s["done"] else challenge(page)
         except _errors():       # between two pages
             s, check = None, None
+        seen, steady = s, s is not None and s == last
         if s:
             if s["done"]:
                 return result("submitted", shot="submitted")
             if s["code"]:
-                return result("bot_check", "the site emailed a security code to enter on the form")
+                if sent is None:
+                    return result("needs_code", "not sent yet, the site emailed a security code to enter on the form")
+                refused = any(e["id"] not in known for e in s["errors"]) or re.search(r"\bcode\b", s["failure"], re.I)
+                if refused and steady and net.count > sent and not s["busy"] and not net.open:
+                    return result("needs_code", "not sent yet, the form didn't take the security code")
+                if refused:             # maybe still the message about the code before this one
+                    s = s | {"errors": [e for e in s["errors"] if e["id"] in known], "failure": ""}
             if re.search("captcha", s["failure"], re.I):
                 return result("bot_check", "the site's CAPTCHA check turned the application down")
             if s["blocked"]:
@@ -715,7 +731,7 @@ def _outcome(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None) -
             if held:            # cleared: the site now gets its full time to answer
                 end, held = now + lim.outcome, None
             # An error counts once the page is idle and has shown it on two looks in a row.
-            if s and s == last and not s["busy"] and not net.open:
+            if steady and not s["busy"] and not net.open:
                 if s["errors"]:
                     ids = [e["id"] or next((q.id for q in form.questions if _label(q.label) in _norm(e["text"])), "")
                            for e in s["errors"]]
@@ -727,20 +743,20 @@ def _outcome(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None) -
                     return result("unconfirmed", f"the page reports an error: {_scrub(page, s['failure'])}")
             if now >= end:
                 return result("unconfirmed", "no confirmation in time")
-        last = s
+        last = seen
         _pause(page, lim)
 
 
-def _watch(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None) -> Result:
+def _watch(page, form: Form, lim: Limits, net: _Traffic, shots: Path | None, sent: int | None = None) -> Result:
     """_outcome, with every surprise turned into `unconfirmed`: after a click there's no other safe answer."""
     try:
-        return _outcome(page, form, lim, net, shots)
+        return _outcome(page, form, lim, net, shots, *(() if sent is None else (sent,)))
     except Exception as e:  # noqa: BLE001 - whatever broke, the application may have been sent
         return Result("unconfirmed", note=f"{type(e).__name__} after the click", clicked=True, page=page)
 
 
 def _click(button, lim: Limits) -> None:
-    """The one click. An error here says nothing about whether it landed, so it's never repeated."""
+    """One click on submit. An error here says nothing about whether it landed, so it's never repeated."""
     try:
         button.click(timeout=lim.field * 1000)
     except _errors():
@@ -777,8 +793,55 @@ def submit(page, form: Form, *, before_click, shots: Path | None = None, limits:
         return _watch(page, form, lim, net, shots)
 
 
+_CODE_BOXES = "#email-verification input:visible"
+
+
+def enter_code(page, form: Form, code: str, *, shots: Path | None = None, limits: Limits | None = None) -> Result:
+    """Type the code the site emailed into a tab that `submit` left at `needs_code`, submit it, and wait for a
+    definite outcome. Clicks at most once, and only while the code step is showing. `needs_code` again means
+    nothing was sent: the form turned the code down, or it couldn't be typed in."""
+    lim = _limits(limits)
+    if page not in _CLICKED or page.is_closed():
+        return Result("unconfirmed", note="no open tab that is waiting for a code", clicked=True, page=page)
+
+    def step():
+        return page.evaluate(_STATE_JS[form.ats])
+
+    def still(note):
+        return Result("needs_code", note=f"not sent yet, {note}", clicked=True, page=page)
+
+    button, sent = page.locator(BUTTON[form.ats]), 0
+    with _Traffic(page, form) as net:
+        try:
+            if step()["code"]:
+                boxes = page.locator(_CODE_BOXES)           # one box per character, or one for all of it
+                n = boxes.count()
+                if n not in (1, len(code)):
+                    return still("the code doesn't fit the form")
+                for i, part in enumerate(code if n > 1 else [code]):
+                    boxes.nth(i).fill(part, timeout=lim.field * 1000)
+                # The form may send a complete code by itself. Let that finish: clicking as well would send it twice.
+                typed = "".join(boxes.nth(i).input_value(timeout=lim.field * 1000) for i in range(n)) if step()["code"] else code
+                if typed.casefold() != code.casefold() and not net.count:
+                    return still("the code couldn't be typed in")
+                net.last = time.monotonic()
+                _until(page, lambda: net.quiet(lim.quiet), lim.outcome, lim)
+                s = step()
+                answered = net.count and (s["errors"] or s["failure"])
+                if s["code"] and not net.open and not answered:
+                    if not _until(page, lambda: button.count() == 1 and button.is_enabled(), lim.button, lim):
+                        return still("the submit button stayed off")
+                    button.click(trial=True, timeout=lim.field * 1000)
+                    sent = net.count
+                    if step()["code"]:
+                        _click(button, lim)
+        except _errors():       # the page moved on, or got in the way: what it shows next decides
+            pass
+        return _watch(page, form, lim, net, shots, sent)
+
+
 def resume_after_check(page, form: Form, *, shots: Path | None = None, limits: Limits | None = None) -> Result:
-    """Look at a tab left open with a bot check. Still there: `bot_check`, without waiting. Cleared after the
+    """Look at a tab left open with a bot check or a code step. Still there: the same again, without waiting. Cleared after the
     click: the outcome, as in submit. Cleared before the click, nothing was sent: `filled` when the form in this
     tab is filled, so `submit` can go on here (a Turnstile cleared in one tab doesn't count in another), else
     `failed`, to be run again. Never clicks; the owner may have."""

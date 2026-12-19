@@ -108,6 +108,25 @@ function draw() {
   }
   const before = html => $('.application--submit').before(el(html));
   const flash = t => before(`<p id="submit-error" class="helper-text helper-text--error">${t}</p>`);
+  // The emailed code: one box per character, or with code_one a single one. Only A1b2C3d4 is taken.
+  const codeStep = () => {
+    button.disabled = true;
+    const n = mode === 'code_one' ? 1 : 8;
+    before(`<fieldset id="email-verification"><legend>Enter the code sent to ${$('#email').value}</legend>${
+      Array.from({length: n}, (_, i) => `<input id="security-input-${i}" aria-required="true" ${n > 1 ? 'maxlength="1"' : ''}>`).join('')}
+      <p id="email-verification-error" class="helper-text helper-text--error" hidden></p></fieldset>`);
+    $('#email-verification').oninput = () => {
+      button.disabled = typed().length < 8;
+      if (mode === 'code_auto' && !button.disabled) $('#application-form').requestSubmit();
+    };
+  };
+  const typed = () => $$('#email-verification input').map(i => i.value).join('');
+  const code = send => $('#email-verification') ? send().then(() => {
+    button.disabled = false;
+    if (mode === 'code_silent') return;
+    if (typed() === 'A1b2C3d4') return location.assign(location.pathname + '/confirmation');
+    const p = $('#email-verification-error'); p.hidden = false; p.textContent = 'Invalid security code';
+  }) : send().then(codeStep);
   $('#application-form').onsubmit = e => {
     e.preventDefault();
     onSubmit({
@@ -116,8 +135,7 @@ function draw() {
       invalid: () => { const p = $('#email-error'); p.hidden = false; p.textContent = `${$('#email').value} is not a valid email`; },
       failure: () => flash('Something went wrong. Please try again.'),
       captcha: () => flash('CAPTCHA verification failed. Please try again.'),
-      modes: {code: send => send().then(() => before(`<fieldset id="email-verification">
-        <legend>Enter the code sent to ${$('#email').value}</legend><input id="security-input-0" aria-required="true"></fieldset>`))},
+      modes: {code, code_one: code, code_auto: code, code_silent: code},
     });
   };
 }

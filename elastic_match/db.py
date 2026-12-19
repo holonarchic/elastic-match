@@ -143,6 +143,11 @@ CREATE TABLE IF NOT EXISTS application_answers ( -- one row per question (value 
     updated_at TEXT NOT NULL,
     PRIMARY KEY (application_id, question_id)
 );
+CREATE TABLE IF NOT EXISTS application_codes (   -- open tabs waiting for an emailed code (elastic_match.codes)
+    application_id INTEGER PRIMARY KEY REFERENCES applications(id),
+    asked_at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
+    code TEXT                              -- NULL until given; the row is deleted when the run takes it
+);
 
 -- Presence side (M7). Append-only audit of every public brand change: proposed -> approved -> applied.
 CREATE TABLE IF NOT EXISTS brand_changes (
