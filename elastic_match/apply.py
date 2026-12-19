@@ -165,6 +165,11 @@ def _employer(company: str | None) -> str:
     return " ".join((company or "").split()).casefold()
 
 
+def room_today(conn) -> bool:
+    """Whether the daily limit still allows a submission."""
+    return _sent_today(conn) < autoapply_settings()["daily_limit"]
+
+
 def autoqueue(conn, profile: str | None = None) -> dict:
     """Queue the best-scored posts, up to what is left of the daily limit. Only LLM scores for the current
     brand count. Returns counts and IDs.
@@ -233,7 +238,7 @@ def next_application(conn, *, ready_only: bool = False):
     nothing: the same row comes back until its status changes, and `submitting` is the claim. `ready_only`
     skips those whose answers aren't settled yet, so one being prepared doesn't hold up the rest."""
     cfg = autoapply_settings()
-    if not cfg["enabled"] or _sent_today(conn) >= cfg["daily_limit"]:
+    if not cfg["enabled"] or not room_today(conn):
         return None
     return next(iter(line(conn, ("ready",) if ready_only else IN_LINE)), None)
 

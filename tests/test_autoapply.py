@@ -45,6 +45,9 @@ class Page:
     def close(self):
         self.closed = True
 
+    def is_closed(self):
+        return self.closed
+
 
 def res(status, clicked=False, page=None, note="", questions=(), screenshot=None):
     return SimpleNamespace(status=status, clicked=clicked, page=page, note=note, questions=questions, screenshot=screenshot)
@@ -73,6 +76,11 @@ class Filler:
                 return res("failed", note="not clicked: before_click refused")
             self.sent.append(app_id)
         return r
+
+    def submit(self, page, form, *, before_click, shots):
+        assert not page.closed and before_click()
+        self.sent.append(int(shots.name))
+        return self.same_tab
 
     def load(self, conn, app_id):
         return None, {}
@@ -152,6 +160,22 @@ def test_bot_check_before_click_cleared_then_sent_once(conn):
     go(conn, f)
     assert f.order == [a, b, a] and f.sent == [b, a] and page.closed       # the rest went on meanwhile
     assert _status(conn, a) == ("submitted", None)
+
+
+def test_a_check_cleared_on_a_filled_form_is_sent_from_the_same_tab(conn, cfg):
+    i, page = _app(conn, 1), Page()
+    f = Filler({i: res("bot_check", page=page)}, resumed=[res("filled", page=page)])
+    f.same_tab = res("submitted", True, page)
+    go(conn, f)
+    assert f.order == [i] and f.sent == [i] and _status(conn, i) == ("submitted", None) and page.closed
+
+
+def test_a_tab_the_owner_closed_stays_parked(conn):
+    i, page = _app(conn, 1), Page()
+    f = Filler({i: res("bot_check", page=page)}, resumed=[res("failed", note="the tab was closed")])
+    page.closed = True
+    go(conn, f)
+    assert f.sent == [] and _status(conn, i) == ("parked", "bot_check")
 
 
 def test_bot_check_not_cleared_is_parked_after_the_wait(conn):

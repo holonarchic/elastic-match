@@ -135,9 +135,12 @@ class Run:
         return {"status": "ok", **out, "applications": [{"app_id": i, **d} for i, d in self.done.items()]}
 
     def one(self, app_id: int) -> None:
+        self.attempt(app_id, lambda claim: self.filler.run_one(self.conn, app_id, self.session, do_submit=True, before_click=claim))
+
+    def attempt(self, app_id: int, send) -> None:
+        """Run `send(claim)` and record what came of it. `claim` is the guard: it lets one click through, once."""
         try:
-            r = self.filler.run_one(self.conn, app_id, self.session, do_submit=True,
-                                    before_click=lambda: apply.submitting(self.conn, app_id)["status"] == "ok")
+            r = send(lambda: apply.submitting(self.conn, app_id)["status"] == "ok")
         except Exception:  # noqa: BLE001 - one bad form never stops the run
             log = db.write_log(f"autoapply-{app_id}", "autoapply", traceback.format_exc())
             self.conn.rollback()
@@ -205,9 +208,13 @@ class Run:
             elif r.status == "submitted":           # the owner sent it themselves in the open tab
                 apply.submitted(self.conn, h.app_id, evidence=r.screenshot)
                 self.record(h.app_id)
-            elif "closed" not in r.note:            # cleared before the click: nothing was sent, so fill it again
-                apply.unpark(self.conn, h.app_id)
+            elif h.page.is_closed():                # the owner closed the tab: it stays parked
+                continue
+            elif apply.unpark(self.conn, h.app_id)["status"] == "ok":       # cleared before the click: nothing was sent
                 apply.ready(self.conn, h.app_id)
+                if r.status == "filled" and apply.room_today(self.conn):    # the check only counts in this tab, so go on here
+                    shots = db.DATA / "applications" / str(h.app_id)
+                    self.attempt(h.app_id, lambda claim, h=h, form=form: self.filler.submit(h.page, form, before_click=claim, shots=shots))
             self.close(h.page)
         return moved
 
