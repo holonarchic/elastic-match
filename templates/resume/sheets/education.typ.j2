@@ -1,8 +1,14 @@
-= Education
+{% import "macros.j2" as m %}
+{% if education %}
+= {{ style.titles.education }}
 {% for e in education %}
-#block(above: 0.8em, below: 0.3em)[*{{ e.institution }}* #h(1fr) *{{ e.date }}*]
-#block(above: 0.3em, below: 0.4em)[{{ e.degree }} #h(1fr) {{ e.location or "" }}]
+#entry[
+#show list: set block(above: 0.5em)
+#row[*{{ e.institution }}*][*{{ e.location }}*]
+#row[{{ e.degree }}{% if e.field %} {{ e.field }}{% endif %}][{{ m.span(e.dates.start, e.dates, expected=true) }}]
 {% for note in e.notes %}
-- {{ note }}
+- {{ m.rich(note) }}
 {% endfor %}
+]
 {% endfor %}
+{% endif %}

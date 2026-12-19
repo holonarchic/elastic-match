@@ -1,15 +1,23 @@
-{#- Decision 31: the SheetsResume layout. Every {{ value }} is brand data, Typst-escaped by elastic_match.resume.
-    Sections are partials; the layout picks their order (resume.LAYOUTS). -#}
-#set page(paper: "us-letter", margin: (x: 0.6in, y: 0.5in))
-#set text(font: ("Calibri", "Carlito", "Arial", "Liberation Sans"), size: 10.5pt)
-#set par(justify: false, leading: 0.5em)
-#set list(indent: 0.6em, body-indent: 0.5em, spacing: 0.45em)
+{#- Decision 31: the SheetsResume layout, measured from the owner's own resume (references/resume v10.pdf).
+    Every {{ value }} is brand data, Typst-escaped by elastic_match.resume. Words, order and
+    grouping are in template.toml, shared formatting in macros.j2. Sections are partials; the layout orders them. -#}
+#set page(paper: "us-letter", margin: (x: 0.5in, top: 0.57in, bottom: 0.5in))
+#set text(font: ("Garamond", "EB Garamond", "Times New Roman", "Liberation Serif"), size: 10pt)
+#set par(justify: false, leading: 0.56em, spacing: 0.6em)
+#set list(marker: text(size: 6.5pt, baseline: -1.6pt)[■], indent: 12.6pt, body-indent: 14.1pt, spacing: 0.6em)
 
-#show heading.where(level: 1): it => block(above: 1em, below: 0.6em, width: 100%,
-  stroke: (bottom: 0.6pt), inset: (bottom: 3pt))[#text(size: 11pt, weight: "bold")[#upper(it.body)]]
+// a list after a row block otherwise gets no space above it and overprints the row
+#show list: set block(above: 0.75em)
+#show heading.where(level: 1): it => block(above: 1.2em, below: 0.9em, width: 100%, outset: (x: 1.4pt, bottom: 2.8pt),
+  stroke: (bottom: 0.7pt), inset: (bottom: 2.2pt))[#text(size: 11pt, weight: "regular")[#upper(it.body)]]
+
+// one company, school or project: indented like the reference, right column flush with the rule
+#let entry(body) = block(above: 1.35em, below: 0pt, width: 100%, inset: (left: 5.4pt, right: 2.8pt), body)
+#let row(left, right) = block(above: 0.48em, below: 0pt, width: 100%)[#left #h(1fr) #right]
+#let topics(body) = block(above: 0.7em, below: 0.75em, strong(body))
 
 {% include "header.typ.j2" %}
-{% for section in sections %}
+{% for section in style.layouts[layout] %}
 
 {% include section ~ ".typ.j2" %}
 {% endfor %}

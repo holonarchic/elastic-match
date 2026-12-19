@@ -42,7 +42,7 @@ Resumes are assembled verbatim from `brand/brand.yaml` (decision 31), so the bra
 
    **IDs:** short and stable, never renumbered. Use `role-<employer-slug>` (add `-2` and so on for a second role at the same employer), `<role-id>.b1`, `.b2` and so on, `proj-<slug>`, `edu-<degree-slug>` (`edu-bsc`), `<edu-id>.n1`, a skill's name as a slug (`kotlin`, `nodejs`), `cert-<slug>`, `ach-<slug>` and `int-<slug>`. New bullets on an existing role continue after its highest number.
 
-   **Skill tags:** a bullet's `skills` lists only the skills its own text names ("using Next.js and Strapi" gives `[nextjs, strapi]`). These tags drive each resume's "Stack:" line, so never tag a bullet from inference. A job's stack, topics or tech line feeds `skills[].evidence` (the roles or projects that show each skill), not bullet tags. Every skill a bullet tags must exist in `skills[]`.
+   **Skill tags:** a bullet's `skills` lists only the skills its own text names ("using Next.js and Strapi" gives `[nextjs, strapi]`). These tags drive each resume's "Topics:" line, so never tag a bullet from inference. **Bold:** when the source resume bolds phrases inside a bullet, copy them verbatim into the bullet's `bold` list (each must appear in its `text`); resumes print them bold. A job's stack, topics or tech line feeds `skills[].evidence` (the roles or projects that show each skill), not bullet tags. Every skill a bullet tags must exist in `skills[]`.
 
 5. **Fill-in rules for an existing brand.** A resume is a subset of the brand, so an import only adds.
    - **Never remove or rename** anything already in the brand, and never renumber an ID. Stored resume variants cite them.

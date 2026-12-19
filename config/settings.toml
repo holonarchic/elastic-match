@@ -16,6 +16,10 @@ source_priority = ["greenhouse", "lever", "ashby", "workday"]
 [apply]
 silence_days = 30       # submitted with no reply this long -> a "silence" outcome; owner to confirm 21 or 30 (spec Q7)
 
+# Resumes (elastic_match.resume, decision 32). How a resume looks is in templates/resume/{template}/.
+[resume]
+template = "sheets"     # the template used when a selection doesn't name one
+
 # Browser sources: linkedin, indeed, glassdoor (elastic_match/sources/_browser.py).
 [browser]
 delegate_user_browser_authority = true  # launch the browser as the owner would use it: AutomationControlled off, navigator.webdriver false; Chromium sends its own UA (owner's call, decision 6)

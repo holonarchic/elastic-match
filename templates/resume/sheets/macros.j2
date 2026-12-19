@@ -1,0 +1,28 @@
+{# Formatting shared by the sections. `style` is template.toml. #}
+
+{# "2025-06" -> "June 2025"; "2025" -> "2025" #}
+{% macro month(d) %}
+{% set p = d.split("-") %}
+{% if p | length > 1 %}{{ style.dates.months[p[1] | int - 1] }} {% endif %}{{ p[0] }}
+{%- endmacro %}
+
+{# "June 2025 – Present"; with expected=true a future end reads "Expected April 2027" #}
+{% macro span(start, d, expected=false) %}
+{% set has_end = d.current or d.end %}
+{% if start %}{{ month(start) }}{% endif %}
+{% if start and has_end %}{{ style.dates.separator }}{% endif %}
+{% if d.current %}{{ style.dates.present }}{% elif d.end %}{% if expected and d.future %}{{ style.dates.expected }}{% endif %}{{ month(d.end) }}{% endif %}
+{%- endmacro %}
+
+{# a bullet or note with its bold phrases; ";" ends the call so any text can follow #}
+{% macro rich(item) %}
+{% for s in item | segments %}{% if s.bold %}#strong[{{ s.text }}];{% else %}{{ s.text }}{% endif %}{% endfor %}
+{%- endmacro %}
+
+{% macro topics(stack) %}
+#topics[{{ style.labels.topics }}: {{ stack | join(", ") }}]
+{% endmacro %}
+
+{% macro link(l, handle) %}
+#contact-link({{ l.label | tstr }}, {{ l.url | tstr }})[{{ l.url.rstrip("/").split("/") | last if handle else l.url }}]
+{%- endmacro %}

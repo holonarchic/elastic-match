@@ -42,5 +42,6 @@ This file is loaded into every session, so it holds only operating rules. Backgr
 29. Browser sources wait out a bot check, retry once in a fresh tab, then stop `blocked`; the owner doesn't clear checks (a sign-in wall still waits for the owner).
 30. A source passes its probe when one probe run stores 10 posts with descriptions; full-shape runs and blocks are measured, not gates.
 31. Resumes are assembled, never written: the `resume-tailor` agent only selects brand IDs and their order; code fills fixed modular templates verbatim from `brand.yaml`. No summary section; layout follows the SheetsResume template.
+32. Resume styling is template data: `elastic_match/resume.py` passes plain facts; words, order and markup live in `templates/resume/{name}/` (`template.toml` + `.j2`).
 
 Record a new decision in `docs/decisions.md` first, then add its line here.

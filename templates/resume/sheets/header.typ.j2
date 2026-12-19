@@ -1,4 +1,23 @@
+{% import "macros.j2" as m %}
 #align(center)[
-  #text(size: 18pt, weight: "bold")[{{ name }}] \
-  #text(size: 9.5pt)[{% for c in contact %}#box[{{ c }}]{% if not loop.last %} #h(0.3em)|#h(0.3em) {% endif %}{% endfor %}]
+  #text(size: 24pt)[{{ name }}]
+  #v(-0.2em)
+  {% for c in style.contact.order if contact[c] %}{{ contact[c] }}{% if not loop.last %} #h(0.15em)·#h(0.15em) {% endif %}{% endfor %}
+
 ]
+{% if links %}
+{% set full, handles = [], [] %}
+{% for key, url in links.items() %}
+{% set known = style.links.get(key, {"label": key.replace("_", " ").title(), "handle": false}) %}
+{% set _ = (handles if known.handle else full).append({"label": known.label, "url": url}) %}
+{% endfor %}
+#let contact-link(label, url, body) = [#strong[#label:] #link(url)[#text(fill: rgb("#0563C1"))[#underline[#body]]]]
+#align(center)[#block(above: 1.35em)[#set align(left)
+{% for l in full %}
+{{ m.link(l, false) }} \
+{% endfor %}
+{% for l in handles %}{% if not loop.first %} #h(1.6em) {% endif %}{{ m.link(l, true) }}{% endfor %}
+
+]]
+#v(-10.8pt)
+{% endif %}

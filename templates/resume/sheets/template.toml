@@ -1,0 +1,63 @@
+# The words, order and grouping of this resume template (decision 32). Fonts, sizes, spacing and
+# markup are in the .typ.j2 files beside it. The engine (elastic_match/resume.py) reads
+# only the layout names and limits, and hands `guidance` and [layout_use] to the resume-tailor agent.
+
+default_layout = "work-first"
+
+guidance = """
+Fill the page: start generous, with at least one bullet for every role and every education note, and \
+drop some only if the save is rejected for running over the page limit. Skills: about 10-18."""
+
+[limits]
+max_pages = 1
+bullets_per_item = 5               # per role or project
+
+[layout_use]        # when the tailor should pick each layout
+work-first = "the default"
+education-first = "only for a post aimed at students or new graduates"
+skills-first = "for posts that lead with a long tech-stack list"
+
+[layouts]           # each name is a section partial: {name}.typ.j2; an empty section prints nothing
+work-first = ["experience", "projects", "education", "extras"]
+education-first = ["education", "experience", "projects", "extras"]   # early career
+skills-first = ["extras", "experience", "projects", "education"]      # as in the owner's resume v10
+
+[titles]
+experience = "Work Experience"
+projects = "Projects"
+education = "Education"
+# the extras section's title joins the parts it prints: "Certifications, Technical Skills & Interests"
+certifications = "Certifications"
+skills = "Technical Skills"
+interests = "Interests"
+
+[labels]
+topics = "Topics"                  # the skills line under a job title
+certifications = "Certifications"  # rows of the extras table
+achievements = "Awards"
+interests = "Interests"
+
+[[skill_groups]]    # rows of the extras table, in order; categories are the brand's skill categories
+label = "Languages"
+categories = ["language"]
+[[skill_groups]]
+label = "Technologies"
+categories = ["framework", "platform", "tool"]
+[[skill_groups]]
+label = "Skills"
+categories = ["domain", "practice"]
+
+[contact]
+order = ["phone", "city", "email"]
+
+[links]             # brand link key -> label; handle = true prints the last part of the URL, on a shared line
+portfolio = { label = "Portfolio", handle = false }
+github = { label = "GitHub", handle = true }
+linkedin = { label = "LinkedIn", handle = true }
+website = { label = "Website", handle = false }
+
+[dates]
+months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+separator = " – "
+present = "Present"
+expected = "Expected "             # before an education end date still to come

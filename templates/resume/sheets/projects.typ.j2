@@ -1,10 +1,15 @@
-= Projects
+{% import "macros.j2" as m %}
+{% if projects %}
+= {{ style.titles.projects }}
 {% for p in projects %}
-#block(above: 0.8em, below: 0.4em)[*{{ p.name }}*{% if p.url %} #h(0.4em) {{ p.url }}{% endif %} #h(1fr) *{{ p.span }}*]
-{% for bullet in p.bullets %}
-- {{ bullet }}
-{% endfor %}
+#entry[
+#row[*{{ p.name }}*{% if p.url %} #h(0.4em) {{ p.url.split("://")[-1].removeprefix("www.").rstrip("/") }}{% endif %}][{{ m.span(p.dates.start, p.dates) }}]
 {% if p.stack %}
-- *Stack:* {{ p.stack | join("; ") }}
+{{ m.topics(p.stack) }}
 {% endif %}
+{% for bullet in p.bullets %}
+- {{ m.rich(bullet) }}
 {% endfor %}
+]
+{% endfor %}
+{% endif %}

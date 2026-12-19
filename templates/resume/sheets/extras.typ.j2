@@ -1,4 +1,23 @@
-= {{ extras_title }}
-{% for label, items in extras %}
-- *{{ label }}:* {{ items | join("; ") }}
+{# certifications, skills, awards and interests as one table #}
+{% set parts = [] %}
+{% if certifications %}{% set _ = parts.append(style.titles.certifications) %}{% endif %}
+{% if skills or achievements %}{% set _ = parts.append(style.titles.skills) %}{% endif %}
+{% if interests %}{% set _ = parts.append(style.titles.interests) %}{% endif %}
+{% macro line(label, items) %}
+{% if items %}
+  [{{ label }}:], [{{ items | join(", ") }}],
+{% endif %}
+{% endmacro %}
+{% if parts %}
+= {{ parts[:-1] | join(", ") }}{% if parts | length > 1 %} & {% endif %}{{ parts[-1] }}
+#entry[#v(6.8pt)#grid(columns: (135.5pt, 1fr), row-gutter: 1.15em,
+{% set certs = [] %}
+{% for c in certifications %}{% set _ = certs.append(c.name ~ (" (" ~ c.issuer ~ ")" if c.issuer else "")) %}{% endfor %}
+{{ line(style.labels.certifications, certs) }}
+{% for g in style.skill_groups %}
+{{ line(g.label, skills | selectattr("category", "in", g.categories) | map(attribute="name") | list) }}
 {% endfor %}
+{{ line(style.labels.achievements, achievements) }}
+{{ line(style.labels.interests, interests) }}
+)]
+{% endif %}

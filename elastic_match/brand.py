@@ -66,12 +66,16 @@ class Bullet(_M):
     text: str = Field(min_length=1)
     skills: list[str] = []          # skill IDs this bullet shows
     unconfirmed: list[str] = []     # generated numbers the owner hasn't confirmed yet (blocks approve)
+    bold: list[str] = []            # phrases of the text printed bold on resumes (formatting only, verbatim)
 
     @model_validator(mode="after")
     def _unconfirmed_in_text(self):
         missing = [n for n in self.unconfirmed if n not in self.text]
         if missing:
             raise ValueError(f"{self.id}: unconfirmed numbers not in the text: {missing}")
+        missing = [n for n in self.bold if not n.strip() or n not in self.text]
+        if missing:
+            raise ValueError(f"{self.id}: bold phrases not in the text: {missing}")
         return self
 
 
