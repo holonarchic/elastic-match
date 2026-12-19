@@ -700,6 +700,8 @@ class Facts:
             return self.pay_range(q)
         if e.id == "previously-employed" and (role := self.past_employer(q)):
             return _answer(fit(q, True) if role is not UNSURE else None, "brand", getattr(role, "id", None))
+        if e.id == "previously-employed" and e.value is None:      # the brand is the owner's whole work history
+            return _answer(fit(q, False), "brand", "brand.roles") if self.asks_this_employer(q) else UNSURE
         if e.id == "on-site" and not self.near_home(q):
             return UNSURE
         if e.by_country is not None:
@@ -749,6 +751,13 @@ class Facts:
             return max(date.fromisoformat(v), self.today).isoformat()
         except ValueError:
             return v
+
+    def asks_this_employer(self, q: Question) -> bool:
+        """Whether a past-employment question is about the posting's employer, not any employer, tool or field."""
+        name = (norm(self.post.get("company")).split() or [""])[0]
+        label = norm(q.label)
+        return bool(re.search(r"\b(here|us|our company|this company)\b", label)
+                    or name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", label))
 
     def past_employer(self, q: Question):
         """A brand role at the employer in question; UNSURE when the names only partly match."""

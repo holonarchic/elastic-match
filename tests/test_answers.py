@@ -152,6 +152,16 @@ def test_previously_employed_follows_the_brand_over_the_bank():
     assert ask("Have you ever worked for Example Bank Group?", f=facts(p=post("Example Bank Group")))[0] == "unsure"
 
 
+def test_past_employment_comes_from_the_brand_when_the_bank_is_silent():
+    b = bank(previously_employed=None)
+    def said(q, company="Acme Labs"): return ask(q, f=facts(b, post(company)))
+    assert said("Have you previously been employed at Acme for any length of time?") == ("answer", False, "brand.roles")
+    assert said("Have you previously worked for us?") == ("answer", False, "brand.roles")
+    assert said("Have you ever worked for Example Bank?", "Example Bank") == ("answer", True, "role-now")
+    assert said("Have you ever worked for Example Bank Group?", "Example Bank Group")[0] == "unsure"
+    assert said("Have you ever worked with Kafka?")[0] == "unsure"           # not about the employer
+
+
 def test_employer_entry_wins_over_the_general_one():
     extra = [{"id": "prev-acme", "kind": "yes-no", "value": True, "employer": "Acme", "covers": ["re:previously worked"]}]
     q = "Have you previously worked here?"
