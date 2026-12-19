@@ -172,7 +172,8 @@ def autoqueue(conn, profile: str | None = None) -> dict:
     Room = daily_limit - sent today - in line (queued or ready, either origin, in a channel that is on; a
     post in a channel that is off waits for the owner and never uses the run's limit, and a parked one
     isn't in line). An employer's open applications are its `match` ones that are unsent, in doubt, or
-    submitted with no reply; a `silence` mark isn't a reply. Posts with no company share one allowance."""
+    submitted with neither a reply nor a `silence` mark, so an employer that never answers frees up after
+    silence_days. Posts with no company share one allowance."""
     cfg = _autoapply()
     if not cfg["autoqueue"]:
         return {"status": "off"}
@@ -190,7 +191,8 @@ def autoqueue(conn, profile: str | None = None) -> dict:
         per: dict[str, int] = {}
         for r in conn.execute("SELECT p.company FROM applications a JOIN posts p ON p.id = a.post_id "
                               f"WHERE a.origin = 'match' AND (a.status IN ({_marks(still_open)}) "
-                              "OR (a.status = 'submitted' AND a.first_response_at IS NULL))", still_open):
+                              "OR (a.status = 'submitted' AND a.first_response_at IS NULL AND NOT EXISTS "
+                              "(SELECT 1 FROM outcomes o WHERE o.application_id = a.id AND o.stage = 'silence')))", still_open):
             per[_employer(r["company"])] = per.get(_employer(r["company"]), 0) + 1
         rows = conn.execute(
             "SELECT p.id, p.source, p.ats, p.company, f.score FROM posts p JOIN fit_scores f ON f.post_id = p.id "

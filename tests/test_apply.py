@@ -326,19 +326,21 @@ def test_per_employer_open_statuses(conn, cfg, status, is_open):
     assert (out["queued"], out["over_employer_limit"]) == ((0, 1) if is_open else (1, 0))
 
 
-def test_per_employer_frees_on_reply_and_ignores_manual(conn, cfg):
-    for i, score in enumerate((95, 94, 93)):
+def test_per_employer_frees_on_reply_or_silence_and_ignores_manual(conn, cfg):
+    for i, score in enumerate((95, 94, 93, 92)):
         _post(conn, f"a{i}", score, "Initech")
     for i in range(3):
         apply.queue(conn, _post(conn, f"m{i}", company="initech"))
     other = _post(conn, "z", 71)
     out = apply.autoqueue(conn)
-    assert (out["queued"], out["over_employer_limit"]) == (3, 1) and _app_of(conn, other)   # held posts don't block others
-    app = out["app_ids"][0]
-    apply.submitted(conn, app, at="2026-01-01T00:00:00+00:00")
+    assert (out["queued"], out["over_employer_limit"]) == (3, 2) and _app_of(conn, other)   # held posts don't block others
+    silent, replied = out["app_ids"][:2]
+    apply.submitted(conn, silent, at="2026-01-01T00:00:00+00:00")
+    apply.submitted(conn, replied)
+    assert apply.autoqueue(conn)["queued"] == 0                 # both still open
     apply.silence(conn, days=30)
-    assert apply.autoqueue(conn)["queued"] == 0                 # silence isn't a reply
-    apply.outcome(conn, app, "rejected")
+    assert apply.autoqueue(conn)["queued"] == 1                 # an employer that never answers frees up
+    apply.outcome(conn, replied, "rejected")
     assert apply.autoqueue(conn)["queued"] == 1
 
 

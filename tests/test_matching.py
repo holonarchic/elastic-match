@@ -295,3 +295,10 @@ def test_banned_post_is_kept_and_ranked_last(conn, monkeypatch):
     r = row(conn, pid)
     assert out["reasons"] == {"banned_company": 1}
     assert (r["stage"], r["hard_pass"], r["hard_reason"]) == ("scored", 0, "banned_company")
+
+
+def test_status_shows_out_of_date_scores(conn, monkeypatch):
+    from elastic_match import status
+    monkeypatch.setattr(rank, "brand_version", lambda: "v2")
+    monkeypatch.setattr(rank, "awaiting", lambda conn, profile=None: {"unread": 0, "stale": 3})
+    assert status.resume_view(conn)["waiting"] == {"llm_rank_out_of_date": 3}

@@ -47,8 +47,9 @@ def run_report(conn, run_id: str) -> dict:
 
 def resume_view(conn, profile: str | None = None) -> dict:
     """Backlog = posts a stage worker would pick up now. Finished posts (`scored`, including hard-filter
-    failures) aren't backlog; hard-filter passes waiting for the LLM read are backlog only once the brand
-    inventory exists, and are reported under `waiting` until then so they don't vanish."""
+    failures) aren't backlog, but ones scored against an older brand are counted under `waiting`. Hard-filter
+    passes waiting for the LLM read are backlog only once the brand inventory exists, and are reported under
+    `waiting` until then so they don't vanish."""
     last = {r["source"]: r["at"] for r in conn.execute(
         "SELECT source, MAX(at) at FROM fetch_runs WHERE status = 'ok' AND (? IS NULL OR profile = ?) GROUP BY source",
         (profile, profile))}
@@ -60,6 +61,8 @@ def resume_view(conn, profile: str | None = None) -> dict:
     waiting: dict = {}
     if rank.brand_version():
         _merge(backlog, awaiting_llm)
+        if stale := rank.awaiting(conn, profile)["stale"]:
+            waiting["llm_rank_out_of_date"] = stale     # scored against an older brand; `rank pull` hands them out again
     elif awaiting_llm:
         waiting["llm_rank_needs_brand"] = {s: c["tagged"] for s, c in awaiting_llm.items()}
     queued = conn.execute("SELECT COUNT(*) FROM posts WHERE stage = 'queued'").fetchone()[0]
