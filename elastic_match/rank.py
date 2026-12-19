@@ -15,6 +15,11 @@ are on different scales), then rank_score.
 
 The LLM step reads the compact brand inventory (brand/inventory.md, decision 15), never raw
 references/. Without it, `pull` answers {"status": "no_brand"}. Code never calls a model.
+
+Scores are versioned by a hash of the inventory. When it changes, `pull` also returns the
+hard-passed `scored` posts last read against another version, after the never-read ones. A stale
+post keeps its stage, score and rank until the new score is saved; `top` marks it "stale": true.
+Older versions' rows stay in fit_scores as history. `queued` posts are never re-read.
 """
 from __future__ import annotations
 
@@ -133,6 +138,30 @@ def brand_version() -> str | None:
     return hashlib.sha1(BRAND.read_bytes()).hexdigest()[:12] if BRAND.exists() else None
 
 
+# The newest LLM read of a post `p` for its own profile (rowid breaks ties within a second).
+_LATEST = ("(SELECT f.{col} FROM fit_scores f WHERE f.post_id = p.id AND f.profile = COALESCE(p.profile, '') "
+           "ORDER BY f.scored_at DESC, f.rowid DESC LIMIT 1)")
+_UNREAD = "(p.stage = 'tagged' AND p.hard_pass = 1)"
+_STALE = f"(p.stage = 'scored' AND p.hard_pass = 1 AND {_LATEST.format(col='brand_version')} <> ?)"   # ? = current version
+
+
+def current_score(conn, post_id: str) -> float | None:
+    """The post's LLM score for its own profile and the current brand version; None if there isn't one."""
+    r = conn.execute("SELECT f.score FROM fit_scores f JOIN posts p ON p.id = f.post_id AND f.profile = COALESCE(p.profile, '') "
+                     "WHERE p.id = ? AND f.brand_version = ?", (post_id, brand_version())).fetchone()
+    return r["score"] if r else None
+
+
+def awaiting(conn, profile: str | None = None) -> dict:
+    """What `pull` has left to hand out: posts never read, and posts read against another brand version."""
+    version = brand_version()
+    if version is None:
+        return {"unread": 0, "stale": 0}
+    count = lambda where, *args: conn.execute(   # noqa: E731
+        f"SELECT COUNT(*) FROM posts p WHERE {where} AND (? IS NULL OR p.profile = ?)", (*args, profile, profile)).fetchone()[0]
+    return {"unread": count(_UNREAD), "stale": count(_STALE, version)}
+
+
 def _comp(r) -> str | None:
     if r["comp_min"] is None and r["comp_max"] is None:
         return None
@@ -197,9 +226,9 @@ def run_filter(conn, run_id: str | None = None, source: str | None = None) -> di
         db.record_stage(conn, run_id=run_id, source=source, stage="hard_filter", n_in=len(rows), n_out=passed,
                         n_failed=len(rows) - passed, notes=json.dumps(reasons))
     conn.commit()
-    awaiting = conn.execute("SELECT COUNT(*) FROM posts WHERE stage = 'tagged' AND hard_pass = 1").fetchone()[0]
+    waiting = conn.execute(f"SELECT COUNT(*) FROM posts p WHERE {_UNREAD}").fetchone()[0] + awaiting(conn)["stale"]
     return {"stage": "hard_filter", "run_id": run_id, "source": source, "checked": len(rows), "passed": passed,
-            "failed": len(rows) - passed, "reasons": reasons, "awaiting_llm": awaiting, "brand": BRAND.exists()}
+            "failed": len(rows) - passed, "reasons": reasons, "awaiting_llm": waiting, "brand": BRAND.exists()}
 
 
 def _shard(s: str | None) -> tuple[int, int]:
@@ -210,15 +239,17 @@ def _shard(s: str | None) -> tuple[int, int]:
 
 
 def pull(conn, limit: int = 20, shard: str | None = None) -> dict:
-    """A batch for the post-ranker: hard-passed posts not yet read, best rule score first.
+    """A batch for the post-ranker: hard-passed posts not yet read, then those last read against
+    another brand version, best rank_score first within each.
     Shards (post id mod n) are disjoint, so parallel rankers never share a post; each ranker
     pulls again from the top of its shard after saving, since saved posts leave the queue."""
     i, n = _shard(shard)
     version = brand_version()
     if version is None:
         return {"status": "no_brand", "notes": f"{_brand_label()} not found; the brand inventory comes first (decision 15)"}
-    rows = [r for r in conn.execute("SELECT * FROM posts WHERE stage = 'tagged' AND hard_pass = 1 "
-                                    "ORDER BY rule_score DESC, id") if int(r["id"], 16) % n == i][:limit]
+    rows = [r for r in conn.execute(f"SELECT p.* FROM posts p WHERE {_UNREAD} OR {_STALE} "
+                                    "ORDER BY p.stage = 'scored', p.rank_score DESC, p.id", (version,))
+            if int(r["id"], 16) % n == i][:limit]
     posts = []
     for r in rows:
         tags = get_tags(conn, r["id"])
@@ -259,14 +290,15 @@ def save(conn, scores: list[dict], model: str | None) -> dict:
 
 def top(conn, profile: str | None = None, limit: int = 20) -> list[dict]:
     """The ranked shortlist for the owner: IDs and one-line summaries, never post text."""
+    version = brand_version()
     rows = conn.execute("SELECT * FROM posts WHERE stage IN ('tagged', 'scored') AND hard_pass IS NOT NULL "
                         "AND (? IS NULL OR profile = ?) ORDER BY hard_pass DESC, (hard_pass = 1 AND stage = 'scored') DESC, "
                         "rank_score DESC, posted_at DESC LIMIT ?",
                         (profile, profile, limit)).fetchall()
     out = []
     for r in rows:
-        llm = conn.execute("SELECT score FROM fit_scores WHERE post_id = ? ORDER BY scored_at DESC LIMIT 1",
-                           (r["id"],)).fetchone()
+        read = conn.execute(f"SELECT {_LATEST.format(col='brand_version')} FROM posts p WHERE p.id = ?",
+                            (r["id"],)).fetchone()[0]           # the brand version last read against; None = rule score
         tags = get_tags(conn, r["id"])
         sen = (tags.get("seniority") or ["unknown"])[0]
         try:
@@ -274,8 +306,8 @@ def top(conn, profile: str | None = None, limit: int = 20) -> list[dict]:
         except FileNotFoundError:
             prof = None
         where = _where(r, (tags.get("scope") or [None])[0], prof)
-        out.append({"id": r["id"], "rank": r["rank_score"], "by": "llm" if llm else "rule",
-                    "pass": bool(r["hard_pass"]),
+        out.append({"id": r["id"], "rank": r["rank_score"], "by": "llm" if read else "rule",
+                    "pass": bool(r["hard_pass"]), **({"stale": True} if read and version and read != version else {}),
                     "summary": " · ".join(x for x in (f"{r['title']} @ {r['company']}", where, sen, _comp(r)) if x)})
     return out
 

@@ -6,7 +6,7 @@ The coordinator calls this instead of remembering subagent results:
     python -m elastic_match.status                 # resume view: last good fetch per source + backlog by stage
     python -m elastic_match.status --churn [--days N]   # per source per day: kept, new, gone (last N days, default 14)
     python -m elastic_match.status --funnel [--weeks N] # applications: states, reply/callback/offer rates by source,
-                                                  # seniority and experiment arm, weekly volume (decision 23)
+                                                  # seniority, origin and experiment arm, weekly volume (decision 23)
 
 Output is one compact JSON object: counts only, never post content.
 """
@@ -47,8 +47,9 @@ def run_report(conn, run_id: str) -> dict:
 
 def resume_view(conn, profile: str | None = None) -> dict:
     """Backlog = posts a stage worker would pick up now. Finished posts (`scored`, including hard-filter
-    failures) aren't backlog; hard-filter passes waiting for the LLM read are backlog only once the brand
-    inventory exists, and are reported under `waiting` until then so they don't vanish."""
+    failures) aren't backlog, but ones scored against an older brand are counted under `waiting`. Hard-filter
+    passes waiting for the LLM read are backlog only once the brand inventory exists, and are reported under
+    `waiting` until then so they don't vanish."""
     last = {r["source"]: r["at"] for r in conn.execute(
         "SELECT source, MAX(at) at FROM fetch_runs WHERE status = 'ok' AND (? IS NULL OR profile = ?) GROUP BY source",
         (profile, profile))}
@@ -60,6 +61,8 @@ def resume_view(conn, profile: str | None = None) -> dict:
     waiting: dict = {}
     if rank.brand_version():
         _merge(backlog, awaiting_llm)
+        if stale := rank.awaiting(conn, profile)["stale"]:
+            waiting["llm_rank_out_of_date"] = stale     # scored against an older brand; `rank pull` hands them out again
     elif awaiting_llm:
         waiting["llm_rank_needs_brand"] = {s: c["tagged"] for s, c in awaiting_llm.items()}
     queued = conn.execute("SELECT COUNT(*) FROM posts WHERE stage = 'queued'").fetchone()[0]
@@ -113,6 +116,7 @@ def churn(conn, profile: str | None = None, days: int = 14) -> dict:
 
 
 CALLBACK_STATES = ("interviewing", "offer")   # the north-star event: any callback, screen, interview or offer
+NOT_SUBMITTED = ("queued", "ready", "parked", "submitting", "unconfirmed", "closed")   # never in a rate
 
 
 def _rates(states: list[str], days_to_reply: list[float]) -> dict:
@@ -163,14 +167,17 @@ def arm_stats(arms: dict[str, tuple[int, int]], min_n: int = 30, draws: int = 20
 
 def funnel(conn, profile: str | None = None, weeks: int = 12) -> dict:
     """Application funnel (careerindex analytics + Elastic Match experiments): counts by state, rates overall,
-    by source, by seniority and per experiment arm, and weekly volume. Counts only."""
+    by source, by seniority, by origin (manual | match; a promoted pick is manual) and per experiment arm,
+    and weekly volume. Counts only. `by_state` covers every application; everything else covers submitted
+    ones only. `unconfirmed` shows up in by_state alone: whether it went out isn't known, so it stays out
+    of the rates until the owner marks it submitted."""
     from datetime import datetime
     from elastic_match import apply
     from elastic_match.tag import get_tags
     rows = conn.execute("SELECT a.*, p.source, p.profile FROM applications a JOIN posts p ON p.id = a.post_id "
                         "WHERE (? IS NULL OR p.profile = ?)", (profile, profile)).fetchall()
     by_state: dict[str, int] = {}
-    groups: dict[str, dict[str, list]] = {"source": {}, "seniority": {}}
+    groups: dict[str, dict[str, list]] = {"source": {}, "seniority": {}, "origin": {}}
     overall: list[str] = []
     overall_days: list[float] = []
     arms: dict[str, dict[str, list[int]]] = {}
@@ -178,7 +185,7 @@ def funnel(conn, profile: str | None = None, weeks: int = 12) -> dict:
     for r in rows:
         s = apply.state(conn, r)
         by_state[s] = by_state.get(s, 0) + 1
-        if not r["submitted_at"]:
+        if not r["submitted_at"] or s in NOT_SUBMITTED:
             continue
         days = None
         if r["first_response_at"]:
@@ -188,7 +195,7 @@ def funnel(conn, profile: str | None = None, weeks: int = 12) -> dict:
         if days is not None:
             overall_days.append(days)
         sen = (get_tags(conn, r["post_id"]).get("seniority") or ["unknown"])[0]
-        for kind, key in (("source", r["source"]), ("seniority", sen)):
+        for kind, key in (("source", r["source"]), ("seniority", sen), ("origin", r["origin"])):
             g = groups[kind].setdefault(key, [[], []])
             g[0].append(s)
             if days is not None:
@@ -202,6 +209,7 @@ def funnel(conn, profile: str | None = None, weeks: int = 12) -> dict:
     out = {"applications": len(rows), "by_state": by_state, "overall": _rates(overall, overall_days),
            "by_source": {k: _rates(*v) for k, v in sorted(groups["source"].items())},
            "by_seniority": {k: _rates(*v) for k, v in sorted(groups["seniority"].items())},
+           "by_origin": {k: _rates(*v) for k, v in sorted(groups["origin"].items())},
            "weekly_submitted": dict(sorted(weekly.items())[-weeks:])}
     if arms:
         hyp = {r["id"]: r for r in conn.execute("SELECT id, status FROM hypotheses")}

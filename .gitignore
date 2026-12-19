@@ -19,3 +19,5 @@ brand/import/
 docs/position.md
 # Agent worktrees
 .claude/worktrees/
+# Claude Code worktrees
+.claude/worktrees/
