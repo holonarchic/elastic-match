@@ -701,7 +701,7 @@ class Facts:
         if e.id == "previously-employed" and (role := self.past_employer(q)):
             return _answer(fit(q, True) if role is not UNSURE else None, "brand", getattr(role, "id", None))
         if e.id == "previously-employed" and e.value is None:      # the brand is the owner's whole work history
-            return _answer(fit(q, False), "brand", "brand.roles") if self.asks_this_employer(q) else UNSURE
+            return _answer(fit(q, False, statements=True), "brand", "brand.roles") if self.asks_this_employer(q) else UNSURE
         if e.id == "on-site" and not self.near_home(q):
             return UNSURE
         if e.by_country is not None:

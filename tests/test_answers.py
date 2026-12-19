@@ -156,6 +156,8 @@ def test_past_employment_comes_from_the_brand_when_the_bank_is_silent():
     b = bank(previously_employed=None)
     def said(q, company="Acme Labs"): return ask(q, f=facts(b, post(company)))
     assert said("Have you previously been employed at Acme for any length of time?") == ("answer", False, "brand.roles")
+    assert ask("Have you previously been employed at Acme?", "select", ("I have not been employed at Acme", "I was an employee",
+               "I was an intern"), f=facts(b)) == ("answer", "I have not been employed at Acme", "brand.roles")
     assert said("Have you previously worked for us?") == ("answer", False, "brand.roles")
     assert said("Have you ever worked for Example Bank?", "Example Bank") == ("answer", True, "role-now")
     assert said("Have you ever worked for Example Bank Group?", "Example Bank Group")[0] == "unsure"
