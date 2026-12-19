@@ -62,7 +62,7 @@ _LINE = ("a.origin = 'manual' DESC, CASE WHEN a.origin = 'manual' THEN a.match_s
 _ADD_NOTE = "note = CASE WHEN ? IS NULL THEN note ELSE COALESCE(NULLIF(note, '') || '; ', '') || ? END"
 
 
-def _autoapply() -> dict:
+def autoapply_settings() -> dict:
     return {**AUTOAPPLY, **db.settings().get("autoapply", {})}
 
 
@@ -174,7 +174,7 @@ def autoqueue(conn, profile: str | None = None) -> dict:
     isn't in line). An employer's open applications are its `match` ones that are unsent, in doubt, or
     submitted with neither a reply nor a `silence` mark, so an employer that never answers frees up after
     silence_days. Posts with no company share one allowance."""
-    cfg = _autoapply()
+    cfg = autoapply_settings()
     if not cfg["autoqueue"]:
         return {"status": "off"}
     version = rank.brand_version()
@@ -220,16 +220,22 @@ def autoqueue(conn, profile: str | None = None) -> dict:
             "over_daily_limit": over_daily, "app_ids": ids}
 
 
-def next_application(conn):
+def line(conn, statuses: tuple = IN_LINE) -> list:
+    """Applications with these statuses in the channels that are on, in line order."""
+    channels = autoapply_settings()["channels"]
+    return conn.execute(f"SELECT a.* FROM applications a WHERE a.status IN ({_marks(statuses)}) "
+                        f"AND a.channel IN ({_marks(channels)}) ORDER BY {_LINE}", (*statuses, *channels)).fetchall()
+
+
+def next_application(conn, *, ready_only: bool = False):
     """The application to process now (sqlite3.Row), or None when the line is empty, auto-apply is off or the
     daily limit is used up. Read fresh on every call, so a pick made during a run goes next. It claims
-    nothing: the same row comes back until its status changes, and `submitting` is the claim."""
-    cfg = _autoapply()
+    nothing: the same row comes back until its status changes, and `submitting` is the claim. `ready_only`
+    skips those whose answers aren't settled yet, so one being prepared doesn't hold up the rest."""
+    cfg = autoapply_settings()
     if not cfg["enabled"] or _sent_today(conn) >= cfg["daily_limit"]:
         return None
-    return conn.execute(f"SELECT a.* FROM applications a WHERE a.status IN ({_marks(IN_LINE)}) "
-                        f"AND a.channel IN ({_marks(cfg['channels'])}) ORDER BY {_LINE} LIMIT 1",
-                        (*IN_LINE, *cfg["channels"])).fetchone()
+    return next(iter(line(conn, ("ready",) if ready_only else IN_LINE)), None)
 
 
 # --- status changes --------------------------------------------------------------------------
@@ -272,11 +278,11 @@ def ready(conn, app_id: int) -> dict:
     return _set_status(conn, app_id, "ready", ("queued",))
 
 
-def park(conn, app_id: int, reason: str) -> dict:
+def park(conn, app_id: int, reason: str, note: str | None = None) -> dict:
     """Set aside until the owner unparks it. Refused once `submitting`: it may have gone out."""
     if reason not in PARKED_REASONS:
         return {"status": "bad_reason", "reason": reason, "allowed": list(PARKED_REASONS)}
-    return _set_status(conn, app_id, "parked", IN_LINE, reason=reason)
+    return _set_status(conn, app_id, "parked", IN_LINE, reason=reason, note=note)
 
 
 def unpark(conn, app_id: int) -> dict:
@@ -297,9 +303,9 @@ def submitted(conn, app_id: int, at: str | None = None, evidence: str | None = N
                             "evidence = COALESCE(?, evidence)", args=(at, *IN_DOUBT, db.now(), evidence))
 
 
-def unconfirmed(conn, app_id: int) -> dict:
+def unconfirmed(conn, app_id: int, note: str | None = None) -> dict:
     """Clicked, but no confirmation appeared."""
-    return _set_status(conn, app_id, "unconfirmed", ("submitting",))
+    return _set_status(conn, app_id, "unconfirmed", ("submitting",), note=note)
 
 
 def closed(conn, app_id: int) -> dict:
@@ -312,7 +318,8 @@ def withdraw(conn, app_id: int, note: str | None = None) -> dict:
 
 
 def failed(conn, app_id: int, note: str | None = None) -> dict:
-    """It didn't go out. For one in doubt this is the owner's call, never the run's."""
+    """It didn't go out. For one in doubt this is the owner's call, or the run's only when the page itself said
+    the form wasn't sent."""
     return _set_status(conn, app_id, "failed", (*UNSENT, *IN_DOUBT), note=note)
 
 

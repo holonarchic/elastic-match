@@ -36,3 +36,4 @@ daily_limit = 10        # submissions per day; manual picks count towards it
 per_employer = 2        # open auto-queued applications per employer; manual picks aren't held to it
 delegate_user_browser_authority = false  # as in [browser], for the applying browser only: false = plain Chromium
 challenge_wait_s = 60   # how long a bot check gets to clear on its own, before and after the one retry
+owner_wait_s = 300      # at the end of a run: how long tabs with an uncleared bot check stay open for the owner

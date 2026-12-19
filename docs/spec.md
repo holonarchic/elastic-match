@@ -41,6 +41,8 @@ Jira tracks the MVP 1–5 epics in §7.1, not M0–M8; the table below stays as 
 | Brand | brand.yaml content | **Blocked** (Q1) | `brand/` (git-ignored) |
 | Apply | Resume engine | **Done** (rebuilt 2026-12-18 as an ID-only generator, decision 31) | `elastic_match/resume.py`, `templates/resume/sheets/`, `resume-tailor` |
 | Apply | Application tracking | **Done** | `elastic_match/apply.py` |
+| Apply | Form readers + answer bank | **Built** (Greenhouse, Ashby) | `elastic_match/forms/`, `elastic_match/answers.py`, `config/answers.template.yaml`, `form-matcher`, `answer-writer` |
+| Apply | Auto-apply run | **Built, off by default** (decision 33) | `elastic_match/autoapply.py`, `elastic_match/submit.py`, `[autoapply]` in `config/settings.toml` |
 | Apply | Cover letters | **Not started** (Q8) | |
 | Apply | Outcome capture from email | **Not started** (Q6) | |
 | Apply | Queue review page | **Not started** | terminal tables for now |
