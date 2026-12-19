@@ -1,0 +1,220 @@
+# The answer bank: your standing answers to application questions (elastic_match/answers.py).
+#
+# `python -m elastic_match.answers init` copies this template to brand/answers.yaml (git-ignored).
+# Fill that copy in, never this file. `python -m elastic_match.answers check` lists what is still empty.
+#
+# - value: your answer. null means no answer: a required question that needs it parks the application.
+# - by_country: one answer per country, where it differs (CA = Canada, US = United States).
+# - kind: yes-no (yes or no), text, list (best first: the first one a form offers is used), number,
+#   or date (YYYY-MM-DD). Without a kind, the answer is text.
+# - covers: the question wordings the entry answers. Plain text must equal the whole question; `re:` is a
+#   pattern found anywhere in it. Both ignore case.
+# - employer: optional. The entry then applies to that employer only and wins over a general one. Use it
+#   for exceptions: a second entry with its own id and the same `covers`.
+#
+# Name, email, phone, city, links, jobs and education come from brand/brand.yaml, not from here.
+# Demographic questions (gender, race, veteran status, disability) are declined. To answer one instead, add
+# an entry whose `covers` has its exact wording.
+version: 1
+settings:
+  write_optional: false   # true = the answer-writer also writes optional open-ended questions
+answers:
+  # --- name and contact ---
+  - id: legal-first-name
+    ask: Your legal first name
+    value: null
+    covers: ['re:legal (first|given) name']
+  - id: legal-last-name
+    ask: Your legal last name
+    value: null
+    covers: ['re:legal (last|family) name|legal surname']
+  - id: legal-name
+    ask: Your full legal name
+    value: null
+    covers: ['re:legal (full )?name$']
+  - id: preferred-name
+    ask: The first name you go by, if it isn't the first name in your brand
+    value: null
+    covers: ['re:preferred (first )?name|name you go by']
+  - id: name-pronunciation
+    ask: How to pronounce your name
+    value: null
+    covers: ['re:name pronunciation|pronounce your name']
+  - id: pronouns
+    ask: Your pronouns, as in he/him, she/her or they/them (left empty, forms that allow it get "prefer not to say")
+    value: null
+    covers: ['re:\bpronouns\b']
+  - id: address
+    ask: Your full mailing address, with province and postal code
+    value: null
+    covers: ['address', 're:(home|mailing|street|residential) address']
+  - id: other-links
+    ask: Other links to share, besides those in your brand
+    value: null
+    covers: ['re:^(other|additional) (links|websites|urls)']
+
+  # --- where you live and work ---
+  - id: province
+    ask: Your province or state, written out (left empty, it follows from the city in your brand)
+    value: null
+    covers: ['re:\b(state|province)\b.*\b(reside|live|located|based)\b', 're:^(state|province)( ?(/|or) ?(state|province))?$']
+  - id: home-area
+    ask: Every name for the area around your city that you count as living in, as in "Greater Springfield"
+    kind: list
+    value: null
+    covers: []
+  - id: time-zone
+    ask: The time zone you work in, as in "Pacific Time"
+    value: null
+    covers: ['re:time ?zone']
+  - id: work-from
+    ask: City and province you would work from in a remote job
+    value: null
+    covers: ['re:where (do|will|would) you (intend|plan|expect) to work', 're:(intend|plan|expect)(ing)? to work from']
+  - id: work-country
+    ask: The country you want to work in, written out
+    value: null
+    covers: ['re:countr(y|ies)\b.*\b(seeking|intend|plan|want|like)(ing)? to work', 're:work location country|country you (will|would) work']
+  - id: relocation
+    ask: Would you relocate for a job in this country?
+    kind: yes-no
+    by_country: {CA: null, US: null}
+    covers: ['re:\brelocat']
+  - id: on-site
+    ask: Would you work from an office in your home area, up to 5 days a week?
+    kind: yes-no
+    value: null
+    covers: ['re:\bcommut(e|ing)\b', 're:\bwork(ing)? (on-?site|in[- ]person|in[- ]office|(in|at|from) (our|the) .*office)']
+  - id: travel
+    ask: Can you travel to this country for work meetings or training?
+    kind: yes-no
+    by_country: {CA: null, US: null}
+    covers: ['re:\b(able|willing|comfortable|open)\b.*\btravel']
+  - id: core-hours-pacific
+    ask: Can you be available Monday to Friday, 9am to 3pm Pacific Time?
+    kind: yes-no
+    value: null
+    covers: ['re:9 ?am ?(-|to) ?3 ?pm (pacific|pt|pst)']
+
+  # --- the right to work: one entry per thing that is asked, one answer per country ---
+  - id: work-authorization
+    ask: Are you authorized to work in this country?
+    kind: yes-no
+    by_country: {CA: null, US: null}
+    covers: ['re:(authori[sz]ed|eligible|permitted|allowed|entitled) (to|for) (work|employment)|work authori[sz]ation', 're:right to work|(legally|lawfully) (able to )?work\b']
+  - id: work-authorization-now
+    ask: Are you authorized to work in this country right now, before any new visa or permit?
+    kind: yes-no
+    by_country: {CA: null, US: null}
+    covers: ['re:\b(currently|presently|already|right now|at this time|today)\b.*\b(authori[sz]ed|eligible|permitted|right) to work', 're:\b(authori[sz]ed|eligible|permitted|right) to work\b.*\b(currently|presently|right now|at this time|today)\b']
+  - id: sponsorship
+    ask: Will you need an employer to sponsor you to work in this country, now or in the future?
+    kind: yes-no
+    by_country: {CA: null, US: null}
+    covers: ['re:sponsor']
+  - id: visa-support
+    ask: Would you need any support from the employer for a visa, such as a letter for TN status? (Used when a question names TN or asks about any employer support.)
+    kind: yes-no
+    by_country: {US: null}
+    covers: ['re:\btn\b', 're:^(?=.*(visa|immigration|work permit|work authori[sz]ation)).*\b(support|assistance|assist|help|letter|petition)\b']
+  - id: work-status
+    ask: 'On what basis can you work in this country? One of: citizen, permanent resident, open work permit, TN, or your own words'
+    by_country: {CA: null, US: null}
+    covers: ['re:work (eligibility|authori[sz]ation) (status|type|basis)|eligibility to work', 're:your (current )?(immigration|visa|residency|work permit) status|(basis|type) (of|for) .*(work authori[sz]ation|right to work)']
+  - id: citizenship
+    ask: Every country you are a citizen of, written out
+    kind: list
+    value: null
+    covers: ['re:citizen']
+  - id: work-permit-expiry
+    ask: When does your work permit or visa for this country expire?
+    kind: date
+    by_country: {CA: null, US: null}
+    covers: ['re:\b(permit|visa|work authori[sz]ation)\b.*\bexpir']
+  - id: security-clearance
+    ask: Your active government security clearance in this country, as in Secret, or none
+    by_country: {CA: null, US: null}
+    covers: ['re:^(?!.*(willing|eligible|obtain)).*security clearance']
+  - id: security-clearance-willing
+    ask: Are you willing and eligible to apply for a security clearance in this country?
+    kind: yes-no
+    by_country: {CA: null, US: null}
+    covers: ['re:security clearance.*\b(willing|eligible|able)\b.*\b(apply|obtain|get)', 're:\b(willing|eligible|able)\b.*\b(apply|obtain|get|undergo)\b.*security clearance']
+
+  # --- past and present employers: the answers hold for every employer; add an `employer:` entry for an exception ---
+  - id: previously-employed
+    ask: Have you worked before for the employers you apply to? (An employer in your brand is recognized without this.)
+    kind: yes-no
+    value: null
+    covers: ['re:^(?!.*(competitor|relative|family|^if )).*\b(previously|ever|formerly|before)\b.*\b(employed|worked)\b', 're:^are you a (former|past) employee']
+  - id: relative-employed
+    ask: Do you have relatives working at the employers you apply to?
+    kind: yes-no
+    value: null
+    covers: ['re:\b(relatives?|family members?)\b.*\b(works?|working|employed)\b']
+  - id: competitor
+    ask: Have you worked for a competitor of the employers you apply to?
+    kind: yes-no
+    value: null
+    covers: ['re:\bcompetitors?\b']
+  - id: non-compete
+    ask: Does any non-compete, non-solicitation or confidentiality agreement limit which jobs you can take?
+    kind: yes-no
+    value: null
+    covers: ['re:non-?compet|non-?solicit']
+
+  # --- timing and pay ---
+  - id: notice-period
+    ask: Your notice period, as in "2 weeks"
+    value: null
+    covers: ['re:notice period|how much notice']
+  - id: earliest-start
+    ask: When can you start? A date (YYYY-MM-DD), or a time counted from the day of applying, as in "3 weeks"
+    value: null
+    covers: ['re:(earliest|available|desired|expected|preferred) start', 're:\b(when|how soon|what date)\b.*\b(start|available|begin)\b']
+  - id: pay-expectation
+    ask: The pay you ask for in this country, as you'd type it into a form
+    by_country: {CA: null, US: null}
+    covers: ['re:\b(salary|pay|compensation)\b.*\b(expectations?|expecting|requirements?)\b', 're:\b(desired|expected|target)\b.*\b(salary|pay|compensation)\b']
+  - id: pay-minimum
+    ask: The lowest yearly pay you'd accept in this country, in its own currency. A form that states a range reaching it gets "yes, comfortable".
+    kind: number
+    by_country: {CA: null, US: null}
+    covers: ['re:\b(salary|pay|compensation) range\b.*\b(comfortable|acceptable|align)']
+
+  # --- the application and the interviews ---
+  - id: how-heard
+    ask: How you hear about jobs, best first, as in LinkedIn, Careers page (left empty, forms that offer it get "Other")
+    kind: list
+    value: null
+    covers: ['re:how (did|do) (you )?(first |initially )?(hear|learn|find)', 're:where did you (first )?(hear|learn|find)']
+  - id: interview-language
+    ask: Programming languages you'd interview in, best first
+    kind: list
+    value: null
+    covers: ['re:(programming|coding) language.*interview|interview.*(programming|coding) language']
+  - id: work-interests
+    ask: Kinds of work you'd like to do, best first
+    kind: list
+    value: null
+    covers: ['re:interested in working on|select your top preference']
+  - id: ai-interview-policy
+    ask: Do you accept employers' rules on using AI in interviews and applications?
+    kind: yes-no
+    value: null
+    covers: ['re:\b(guidelines?|policy|policies|rules)\b.*\bai\b.*\b(interview|hiring|application)', 're:\bai\b.*\b(interview|hiring|application).*\b(guidelines?|policy|rules)\b']
+  - id: interview-recording
+    ask: Do you accept interviews being recorded, for notes and fraud checks?
+    kind: yes-no
+    value: null
+    covers: ['re:^(?!.*(training|evaluation)).*(interview recording|record(ing)? (of )?(the |your |my )?interview)']
+  - id: interview-recording-other-uses
+    ask: Do you consent to interview recordings also being used for evaluation and interviewer training?
+    kind: yes-no
+    value: null
+    covers: ['re:(interview recording|record(ing)? (of )?(the |your |my )?interview).*(training|evaluation)']
+  - id: graduation-date
+    ask: The full date you finished, or will finish, your latest degree (your brand only keeps the month)
+    kind: date
+    value: null
+    covers: ['re:graduation date']
