@@ -1,0 +1,175 @@
+"""The control room (decision 36). No command, browser or model runs: the runner is a stand-in."""
+import io
+import json
+import sys
+import threading
+import tomllib
+import urllib.error
+import urllib.request
+
+import pytest
+
+from elastic_match import apply, db
+from elastic_match.ui import pilot, server, steps
+
+TOML = """default_profile = "tech-vancouver"
+
+[autoapply]
+enabled = false         # fill and submit
+channels = []           # e.g. ["greenhouse", "ashby"]; listing a channel is permission
+autoqueue = false
+daily_limit = 10
+
+[other]
+enabled = false
+"""
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    settings = tmp_path / "settings.toml"
+    settings.write_text(TOML, encoding="utf-8")
+    monkeypatch.setattr(steps, "SETTINGS", settings)
+    monkeypatch.setattr(db, "settings", lambda: tomllib.loads(settings.read_text(encoding="utf-8")))
+    monkeypatch.setattr(db, "LOGS", tmp_path / "logs")
+    path = str(tmp_path / "t.db")
+    conn = db.connect(path)
+    db.upsert_post(conn, "greenhouse", "1", {"company": "Acme", "title": "Engineer", "url": "https://x.test/1",
+                                             "ats": "greenhouse"}, run_id="r", profile="tech-vancouver")
+    conn.commit()
+    return tmp_path, path, conn, settings
+
+
+class Fake:
+    def __init__(self):
+        self.ran = []
+
+    def __call__(self, argv, on_start, on_line):
+        self.ran.append(argv[2].removeprefix("elastic_match."))
+        return 0, json.dumps({"status": "ok"}), ""
+
+
+def make_pilot(env, fake=None):
+    tmp, path, _, _ = env
+    return pilot.Pilot(path, steps.Valves(tmp / "ui.json"), "tech-vancouver", runner=fake or Fake(), announce_s=0.01)
+
+
+def test_valves_keep_comments_and_touch_only_autoapply(env):
+    tmp, _, _, settings = env
+    valves = steps.Valves(tmp / "ui.json")
+    valves.set("send", True)
+    valves.set("channels", ["ashby", "workday"])
+    valves.set("daily_limit", 500)
+    valves.set("min_score", 55)                        # a key the file didn't have
+    valves.set("score", True)
+    text = settings.read_text(encoding="utf-8")
+    data = tomllib.loads(text)
+    assert data["autoapply"] == {"enabled": True, "channels": ["ashby"], "autoqueue": False, "daily_limit": 100,
+                                 "min_score": 55}
+    assert data["other"]["enabled"] is False
+    assert "# fill and submit" in text and '# e.g. ["greenhouse", "ashby"]' in text
+    assert valves.read()["score"] is True
+    with pytest.raises(ValueError):
+        valves.set("nope", 1)
+
+
+def test_autopilot_runs_only_what_the_valves_allow(env, monkeypatch):
+    monkeypatch.setattr(steps, "_sources", lambda ctx: ["greenhouse"])
+    monkeypatch.setattr(steps.fetch, "list_sources", lambda p: [])
+    fake = Fake()
+    p = make_pilot(env, fake)
+    p.valves.set("find", False)
+    p.resume()["thread"].join(10)
+    assert fake.ran == ["normalize", "dedupe", "tag", "rank"]        # only the step that needs no valve
+    assert p.on is False and p.note == "Done for now."
+
+
+def test_a_person_takes_over_and_submit_needs_its_valve(env):
+    p = make_pilot(env)
+    p.announce_s = 30
+    driving = p.resume()["thread"]
+    assert p.start("send")["status"] == "closed"
+    driving.join(5)
+    assert not driving.is_alive() and p.on is False and p.note == "You took over."
+
+
+def test_one_job_at_a_time_and_stopping_a_submit_closes_its_valve(env):
+    go = threading.Event()
+
+    def slow(argv, on_start, on_line):
+        go.wait(10)
+        return 0, '{"status": "ok"}', ""
+
+    p = make_pilot(env, slow)
+    p.valves.set("send", True)
+    first = p.start("send")
+    assert p.start("sort")["status"] == "busy"
+    p.stop_job()
+    assert p.valves.read()["send"] is False
+    go.set()
+    first["thread"].join(10)
+    assert p.job is None
+
+
+def test_server_needs_its_token_and_host(env):
+    tmp, path, conn, _ = env
+    s = server.make_server(path, "tech-vancouver", 0, runner=Fake())
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{s.server_address[1]}"
+
+    def call(route, body=None, token=s.token, host=None):
+        headers = {"X-Token": token, **({"Host": host} if host else {})}
+        req = urllib.request.Request(url + route, headers=headers, data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    try:
+        assert call("/api/state", token="wrong")[0] == 403
+        assert call("/api/item", {"do": "queue"}, token="")[0] == 403
+        assert call("/", host="evil.example")[0] == 403
+        assert s.token.encode() in call("/", token="")[1]
+        post_id = conn.execute("SELECT id FROM posts").fetchone()[0]
+        assert json.loads(call("/api/item", {"do": "queue", "post": post_id})[1])["status"] == "ok"
+        state = json.loads(call("/api/state")[1])
+        assert [x["id"] for x in state["steps"]] == [x.id for x in steps.STEPS]
+        assert state["applications"][0]["summary"] == "Engineer @ Acme"
+        app_id = state["applications"][0]["app_id"]
+        call("/api/item", {"do": "submitted", "app": app_id})
+        call("/api/item", {"do": "outcome", "app": app_id, "stage": "interview"})
+        assert apply.listing(conn)[0]["state"] == "interviewing"
+        assert call("/api/item", {"do": "withdraw", "app": "x"})[0] == 400
+        assert call(f"/resume?app={app_id}&t={s.token}", token="")[0] == 404
+    finally:
+        s.shutdown()
+        s.server_close()
+
+
+def test_claude_steps_are_limited_to_named_commands(env, monkeypatch):
+    monkeypatch.setattr(steps.shutil, "which", lambda _: "claude")
+    ctx = steps.Ctx(env[2], {"score_limit": 5}, "tech-vancouver", "r", (3,))
+    for step in (s for s in steps.STEPS if s.prompt):
+        argv = steps.claude_command(*step.prompt(ctx))
+        allowed = argv[argv.index("--allowedTools") + 1:]
+        assert all(a in ("Agent", "Task", "Read", *steps._MAILBOX) or a.startswith("Bash(python -m elastic_match.")
+                   for a in allowed if not a.startswith(("Write(data/agent-io/", "Edit(data/agent-io/")))
+        assert not any("autoapply run" in a or a == "Bash(python -m elastic_match.autoapply:*)" for a in allowed)
+
+
+def test_what_claude_says_is_kept_as_the_report(env, monkeypatch):
+    monkeypatch.setattr(steps.shutil, "which", lambda _: "claude")
+    reply = "## Mail\n\n| Application | Now |\n|---|---|\n| 3 | interview |\n"
+    p = make_pilot(env, lambda argv, on_start, on_line: (0, reply, ""))
+    p.start("mail")["thread"].join(10)
+    assert p.state()["report"]["text"] == reply.strip() and p.report["title"] == "Check replies"
+
+
+def test_a_save_command_reads_a_file_when_given_one(env, tmp_path, monkeypatch):
+    from elastic_match import mail
+    f = tmp_path / "m.json"
+    f.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"not json")))   # must be replaced by the file
+    assert mail.main(["sort", "--db", env[1], "--input", str(f)]) == 0
+    sys.stdin.close()

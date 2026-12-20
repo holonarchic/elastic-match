@@ -1407,7 +1407,9 @@ def main(argv=None) -> int:
     ap.add_argument("--limit", type=int, default=20)
     ap.add_argument("--file")
     ap.add_argument("--db")
+    ap.add_argument("--input", help="read the JSON from this file instead of stdin")
     a = ap.parse_args(argv)
+    db.use_input(a.input)
     if a.cmd in ("pull", "save") and not a.agent:
         ap.error(f"{a.cmd} needs --agent")
     if a.cmd in ("resolve", "finish") and not a.app:

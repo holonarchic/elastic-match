@@ -10,6 +10,7 @@ import hashlib
 import json
 import random
 import sqlite3
+import sys
 import time
 import tomllib
 from datetime import datetime, timezone
@@ -185,6 +186,13 @@ POST_FIELDS = ("company", "title", "location_raw", "scope", "intents", "workplac
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def use_input(path: str | None) -> None:
+    """`--input FILE` for the commands that take JSON on stdin: a background Claude session is refused
+    heredocs holding JSON, so it writes a file under data/agent-io/ instead (decision 36)."""
+    if path:
+        sys.stdin = open(path, encoding="utf-8-sig")  # noqa: SIM115 - read to the end of the process
 
 
 def settings() -> dict:

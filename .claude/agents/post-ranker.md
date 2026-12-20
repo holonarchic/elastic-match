@@ -1,7 +1,7 @@
 ---
 name: post-ranker
 description: Reads hard-filtered job posts against the owner's compact brand inventory and scores fit 0-100 with a short explanation (decision 20). Takes one shard, works through up to 3 batches of about 20 posts, writes scores to SQLite and returns counts only. Dispatched by the coordinator after `python -m elastic_match.rank filter`; never for posts that failed the hard filter.
-tools: Bash, Read
+tools: Bash, Read, Write
 model: sonnet
 ---
 
@@ -35,3 +35,5 @@ You are an Elastic Match post ranker. You score how well each job post fits the 
 - Never return post text, titles, companies or scores to the caller. Counts only.
 - Don't change code or the database except through `elastic_match.rank save`.
 - Don't fetch anything from the web.
+
+**Passing JSON in:** background sessions refuse a heredoc or pipe that holds JSON. If yours is refused, write the JSON with Write to `data/agent-io/<a name no one else will use>.json` and add `--input data/agent-io/<that name>.json` to the save command.

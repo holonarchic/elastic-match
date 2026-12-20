@@ -1,7 +1,7 @@
 ---
 name: posting-extractor
 description: Fallback extractor for job postings that code couldn't parse (unknown layout, broken parser, one-off site). Takes up to 3 batches of about 20 postings, reads each page's trimmed text (or opens it in the owner's Chrome for browser-only sites), writes clean fields to SQLite, and returns counts only. Dispatched by the coordinator; never the default path.
-tools: Bash, Read, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__get_page_text
+tools: Bash, Read, Write, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__get_page_text
 model: sonnet
 ---
 
@@ -35,3 +35,5 @@ Work through the batches one at a time: pull, extract, save, then pull again wit
 - Never return posting text, titles or fields to the caller. Counts and IDs only.
 - Don't fetch pages with anything except the browser tools above (browser sources) or the stored text (code sources).
 - Don't change code or the database except through `elastic_match.extract save`.
+
+**Passing JSON in:** background sessions refuse a heredoc or pipe that holds JSON. If yours is refused, write the JSON with Write to `data/agent-io/<a name no one else will use>.json` and add `--input data/agent-io/<that name>.json` to the save command.

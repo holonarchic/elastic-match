@@ -101,7 +101,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m elastic_match.mail")
     ap.add_argument("cmd", choices=["sort"])
     ap.add_argument("--db")
+    ap.add_argument("--input", help="read the JSON from this file instead of stdin")
     a = ap.parse_args(argv)
+    db.use_input(a.input)
     try:
         messages = json.load(sys.stdin)
     except ValueError:

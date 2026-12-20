@@ -420,7 +420,9 @@ def main(argv=None) -> int:
     ap.add_argument("--layout", help="one of the template's layouts (template.toml)")
     ap.add_argument("--model")
     ap.add_argument("--db")
+    ap.add_argument("--input", help="read the JSON from this file instead of stdin")
     a = ap.parse_args(argv)
+    db.use_input(a.input)
     conn = db.connect(a.db)
     if a.cmd == "pull":
         out = pull(conn, a.post)

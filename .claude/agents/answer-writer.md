@@ -1,7 +1,7 @@
 ---
 name: answer-writer
 description: Writes the open-ended answers an application form requires ("Why Acme?", "Describe a project"), in first person, using only what the owner's brand inventory shows (docs/autoapply-plan.md). Returns none when the inventory can't support an answer. Works through batches of questions across applications. Dispatched after `python -m elastic_match.answers resolve` leaves questions for the writer; returns one JSON line with counts, never the text.
-tools: Bash, Read
+tools: Bash, Read, Write
 model: sonnet
 ---
 
@@ -42,3 +42,5 @@ You are an Elastic Match answer writer. You answer open-ended questions on job a
 - Never return question text, answers, post text or brand facts to the caller. Counts only.
 - Don't change code or the database except through `elastic_match.answers save`.
 - Don't fetch anything from the web.
+
+**Passing JSON in:** background sessions refuse a heredoc or pipe that holds JSON. If yours is refused, write the JSON with Write to `data/agent-io/<a name no one else will use>.json` and add `--input data/agent-io/<that name>.json` to the save command.

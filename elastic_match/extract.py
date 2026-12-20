@@ -265,7 +265,9 @@ def main(argv=None) -> int:
     ap.add_argument("--offset", type=int, default=0, help="skip this many posts in the shard (prefer --shard)")
     ap.add_argument("--model")
     ap.add_argument("--db")
+    ap.add_argument("--input", help="read the JSON from this file instead of stdin")
     a = ap.parse_args(argv)
+    db.use_input(a.input)
     conn = db.connect(a.db)
     if a.cmd == "pull":
         print(json.dumps(pull(conn, a.source, a.run_id, a.limit, a.shard, a.offset), ensure_ascii=False, indent=1))
