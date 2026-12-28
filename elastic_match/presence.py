@@ -12,7 +12,7 @@ live location. Each generation diffs against the previous non-rejected artifact 
 and records a `brand_changes` row with status `proposed`; nothing changed means no row.
 
 Code never pushes, posts or calls a write API: the owner reviews the diff, approves it, pastes or
-commits it by hand, then marks it applied (CLAUDE.md: human approval for public actions).
+commits it by hand, then marks it applied (AGENTS.md: human approval for public actions).
 
 Truthfulness: every value in an artifact comes from a brand field; templates add only headings and
 joining words. Private contact fields are never rendered, and a rendered artifact containing one is

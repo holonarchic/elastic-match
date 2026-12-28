@@ -1,0 +1,34 @@
+# How the shared helper roles in .agents/roles/ map to each agent (decision 37).
+# After a change here, or in .agents/roles/ or .agents/skills/: python scripts/sync_agents.py
+
+# tier -> the model each agent uses for it. "" = whatever the main session runs on.
+[models.small]        # bulk, mechanical work (decision 10)
+claude = "haiku"
+codex = "gpt-6-luna"
+antigravity = "flash"
+
+[models.standard]     # judgement: scoring, matching, choosing, short answers
+claude = "sonnet"
+codex = ""
+antigravity = "pro"
+
+# limit -> the agent's own tool names. Codex has no per-helper tool list, so there the limits are only
+# written into the instructions. Antigravity can hang on a tool name it doesn't know: list only names
+# from its docs (https://antigravity.google/docs/subagents/).
+[tools.claude]
+shell = ["Bash"]
+read = ["Read"]
+write = ["Write"]
+search = ["Glob", "Grep"]
+browser = [
+    "mcp__claude-in-chrome__tabs_context_mcp", "mcp__claude-in-chrome__tabs_create_mcp",
+    "mcp__claude-in-chrome__tabs_close_mcp", "mcp__claude-in-chrome__navigate",
+    "mcp__claude-in-chrome__get_page_text",
+]
+
+[tools.antigravity]
+shell = ["run_command"]
+read = ["read_file"]
+write = ["write_file"]
+search = []           # done through the shell
+browser = []          # no documented name yet: those postings are left and reported

@@ -57,7 +57,7 @@ We're probing the owner's **adopted job-site list** to find the **access method 
 
 ## Source skills
 
-The standard process for probing a new source is the `source-probe` skill (`.claude/skills/source-probe`). Each probed access method is a project skill in `.claude/skills/source-*` (ats-boards, wellfound, hiringcafe, hn-whoishiring, builtin, jobfairr, tracker-repos). When a probe changes what we know, update its skill. Add a skill when a new source passes its probe.
+The standard process for probing a new source is the `source-probe` skill (`.agents/skills/source-probe`). Each probed access method is a project skill in `.agents/skills/source-*` (ats-boards, wellfound, hiringcafe, hn-whoishiring, builtin, jobfairr, tracker-repos). When a probe changes what we know, update its skill. Add a skill when a new source passes its probe.
 
 ## Files touched this session
 

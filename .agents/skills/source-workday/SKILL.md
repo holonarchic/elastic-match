@@ -1,6 +1,6 @@
 ---
 name: source-workday
-description: Fetch job posts from a company's Workday career site ({tenant}.{wdN}.myworkdayjobs.com) through its public CXS JSON API (plain HTTP POST/GET, no auth, no browser). Use when an Elastic Match fetcher or agent needs a Workday employer's openings and the registry gives a "tenant/wdN/site" board key.
+description: Fetch job posts from a company's Workday career site ({tenant}.{wdN}.myworkdayjobs.com) through its public CXS JSON API (plain HTTP POST/GET, no auth, no browser). Use when an Elastic Match fetcher or agent needs a Workday employer's openings and the registry gives a "tenant/wdN/site" board key. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 

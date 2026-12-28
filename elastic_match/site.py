@@ -5,7 +5,7 @@
 
 One page of plain HTML and CSS (templates/site/), no JS and no build toolchain, so the output
 can go to GitHub Pages or any static host as-is. Building never publishes anything: deploying
-is a public action and needs the owner's approval (CLAUDE.md).
+is a public action and needs the owner's approval (AGENTS.md).
 
 Truthfulness and PII:
 - every rendered fact comes from brand.yaml; templates hold only headings and labels;

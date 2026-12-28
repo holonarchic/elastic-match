@@ -1,6 +1,6 @@
 ---
 name: source-ats-boards
-description: Fetch job posts from a company's public Greenhouse, Lever or Ashby board API (plain JSON, no auth, no browser). Use when an Elastic Match fetcher or agent needs a company's openings and the registry gives an ATS board token, or when guessing/verifying a board slug.
+description: Fetch job posts from a company's public Greenhouse, Lever or Ashby board API (plain JSON, no auth, no browser). Use when an Elastic Match fetcher or agent needs a company's openings and the registry gives an ATS board token, or when guessing/verifying a board slug. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 

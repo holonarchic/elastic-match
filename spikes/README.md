@@ -107,7 +107,7 @@ Findings:
 | Built In Vancouver | **Pass, plain code.** Use directly; no employer apply link, so match by company name |
 | JobFairr | **Pass, plain code.** Registry feed (~500 Canadian companies with exact boards); direct use for custom-ATS companies |
 
-Per-source access methods are packaged as skills in `.claude/skills/source-*`.
+Per-source access methods are packaged as skills in `.agents/skills/source-*`.
 
 Candidate job sites: [sources.md](sources.md). **Adopted list (2026-11-21):** HiringCafe, Wellfound, HNHiring, Built In, JobFairr. The rest of that file is background research.
 
