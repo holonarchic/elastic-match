@@ -1,6 +1,6 @@
 ---
 name: source-careers
-description: Watch employer careers pages that aren't on a board API we fetch (custom sites, Avature, in-house pages) with plain HTTP - JSON-LD first, embedded ATS boards routed to the registry, otherwise a diff of job links whose new pages go to posting-extractor. Use when an Elastic Match fetcher or agent needs a custom careers page's openings, or when adding or debugging a watched page.
+description: Watch employer careers pages that aren't on a board API we fetch (custom sites, Avature, in-house pages) with plain HTTP - JSON-LD first, embedded ATS boards routed to the registry, otherwise a diff of job links whose new pages go to posting-extractor. Use when an Elastic Match fetcher or agent needs a custom careers page's openings, or when adding or debugging a watched page. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 

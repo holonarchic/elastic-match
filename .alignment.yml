@@ -1,9 +1,9 @@
 # Project Alignment Standard manifest — see the audit-project skill
-# Values marked "inferred" were drafted from the repo (README, CLAUDE.md, docs/spec.md,
+# Values marked "inferred" were drafted from the repo (README, AGENTS.md, docs/spec.md,
 # elastic_match/, config/) for the owner to confirm or correct.
 standard: "1.2"
 name: Elastic Match   # the project; `elastic_match` is its Python package
-profile: cli          # inferred: run as `python -m elastic_match.*` from Claude sessions; no server or deployed UI
+profile: cli          # inferred: run as `python -m elastic_match.*` from agent sessions; no server or deployed UI
 traits: [persistent-data, entity-lifecycle]   # inferred: SQLite data/elastic-match.db; posts move through the stage column
 
 summary: >-

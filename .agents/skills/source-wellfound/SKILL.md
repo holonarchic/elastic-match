@@ -1,6 +1,6 @@
 ---
 name: source-wellfound
-description: Fetch startup job posts from Wellfound's public role/location pages with plain HTTP (no login, no browser) by parsing the embedded Next.js Apollo state. Use when an Elastic Match fetcher or agent needs Wellfound jobs, or must route Wellfound posts to their ATS board.
+description: Fetch startup job posts from Wellfound's public role/location pages with plain HTTP (no login, no browser) by parsing the embedded Next.js Apollo state. Use when an Elastic Match fetcher or agent needs Wellfound jobs, or must route Wellfound posts to their ATS board. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 

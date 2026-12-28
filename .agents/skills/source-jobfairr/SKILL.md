@@ -1,6 +1,6 @@
 ---
 name: source-jobfairr
-description: Use JobFairr (jobfairr.com), a directory of ~500 Canadian tech companies, via its gzipped sitemap and server-rendered company pages to extract employer ATS boards, and job pages for companies with custom career sites. Use when an Elastic Match agent needs to grow the Canadian company → board registry or fetch JobFairr jobs.
+description: Use JobFairr (jobfairr.com), a directory of ~500 Canadian tech companies, via its gzipped sitemap and server-rendered company pages to extract employer ATS boards, and job pages for companies with custom career sites. Use when an Elastic Match agent needs to grow the Canadian company → board registry or fetch JobFairr jobs. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 

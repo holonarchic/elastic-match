@@ -1,6 +1,6 @@
 ---
 name: source-tracker-repos
-description: Distill GitHub job-tracker repos (e.g. SimplifyJobs) into the company → ATS board registry by parsing apply URLs. Discovery only, never a post feed. Use when an Elastic Match agent needs to grow or refresh the board registry, or to extract an ATS and board token from any apply URL.
+description: Distill GitHub job-tracker repos (e.g. SimplifyJobs) into the company → ATS board registry by parsing apply URLs. Discovery only, never a post feed. Use when an Elastic Match agent needs to grow or refresh the board registry, or to extract an ATS and board token from any apply URL. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 

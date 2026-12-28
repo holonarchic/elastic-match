@@ -1,6 +1,6 @@
 ---
 name: source-hiringcafe
-description: Fetch HiringCafe search results through the owner's real Chrome session (Codex in Chrome) by calling the site's Next.js data route with in-page fetch(). Plain HTTP gets Cloudflare 403s. Use when an Elastic Match agent needs HiringCafe jobs or the ATS board tokens they carry.
+description: Fetch HiringCafe search results through the owner's real Chrome session by calling the site's Next.js data route with in-page fetch(). Plain HTTP gets Cloudflare 403s. Use when an Elastic Match agent needs HiringCafe jobs or the ATS board tokens they carry. Don't load it unless a pipeline step or the owner names this source.
 disable-model-invocation: true
 ---
 
@@ -8,12 +8,12 @@ disable-model-invocation: true
 
 **Status:** browser probe passed 2026-11-21. **Plain code is blocked:** Cloudflare returns 403 "Just a moment…" after about 15 requests. Never try to get past a challenge or CAPTCHA. If one appears, stop and ask the owner to complete it in their Chrome.
 
-**Target fetcher:** a local Playwright-based MCP drives a real Chrome (the owner's over CDP, or a visible browser with a saved profile), runs the fetch loop below, writes hits straight to SQLite and returns only counts. No stealth plugins. On a challenge it pauses for the owner. Until that MCP exists, the manual Codex in Chrome method below works, but **never return raw hits into context**: a page is about 250k tokens.
+**Target fetcher:** a local Playwright-based MCP drives a real Chrome (the owner's over CDP, or a visible browser with a saved profile), runs the fetch loop below, writes hits straight to SQLite and returns only counts. No stealth plugins. On a challenge it pauses for the owner. Until that MCP exists, the manual browser method below works, for an agent with a browser tool that reaches the owner's Chrome (with none, report the source as deferred), but **never return raw hits into context**: a page is about 250k tokens.
 
-## Access method (inside Chrome, via Codex in Chrome)
-1. Load the browser skill, call `tabs_context_mcp`, open a **new** tab and navigate to `https://hiringcafe.com/`. In the real browser there was no challenge.
+## Access method (inside the owner's Chrome)
+1. Open a **new** tab and navigate to `https://hiringcafe.com/`. In the real browser there was no challenge.
 2. Read `buildId = window.__NEXT_DATA__.buildId`. It changes on every deploy, so read it fresh each session.
-3. With `javascript_tool`, run in the page:
+3. Run this JavaScript in the page:
    ```js
    const ss = encodeURIComponent(JSON.stringify({searchQuery: q /*, locations: [...] */}));  // q: each query from the profile plan("hiringcafe")
    const r = await fetch(`/_next/data/${buildId}/classic.json?searchState=${ss}&page=${p}`);
@@ -26,9 +26,9 @@ disable-model-invocation: true
 ## Getting data out (decision 13)
 No per-posting step is needed: each hit already holds the full posting (`v5_processed_job_data`, `apply_url`, board token). Don't open job pages: robots.txt disallows `/viewjob/`, and every extra navigation risks Cloudflare.
 
-The hits must reach SQLite **in code, never through the session's context**. `javascript_tool` results land in context, so only counts may come back that way.
+The hits must reach SQLite **in code, never through the session's context**. What a page script returns lands in context, so only counts may come back that way.
 - **Pipeline runs use the Playwright MCP only**: it receives the page data in Python and writes it straight to SQLite (`elastic-match.db.upsert_post`), returning counts. Until it exists, HiringCafe is deferred in runs.
-- A probe-style check in Codex in Chrome is fine for development, as long as the script returns only counts.
+- A probe-style check in the browser is fine for development, as long as the script returns only counts.
 
 ## searchState
 `{"searchQuery": "...", "locations": [...]}`. Without `locations` it defaults to the visitor's geo-IP country:

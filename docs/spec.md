@@ -1,6 +1,6 @@
 # Elastic Match: Spec sheet
 
-`Draft v0.3 · 2026-12-01` · Turns the mandate in [CLAUDE.md](../CLAUDE.md) into components, data and milestones. Open questions are marked **Q#** and collected at the end.
+`Draft v0.3 · 2026-12-01` · Turns the mandate in [AGENTS.md](../AGENTS.md) into components, data and milestones. Open questions are marked **Q#** and collected at the end.
 
 ---
 
@@ -120,7 +120,7 @@ Facts per source live in `config/sources.toml` and the `source-*` skills; probe 
  └────────────────────────────┘
 ```
 
-Everything runs locally. The MCP server (decision 1) exposes the bulk operations, so Claude drives the pipeline and only ever sees summaries and trimmed posts.
+Everything runs locally. The MCP server (decision 1) exposes the bulk operations, so the agent drives the pipeline and only ever sees summaries and trimmed posts.
 
 ### Proposed layout
 
@@ -209,7 +209,7 @@ elastic_match/
 
 ## 6. Non-functional requirements
 
-- Python 3.12 with `requests`, `pydantic`, `sqlite3` (stdlib), `mcp` SDK, `pytest`. **No LLM API and no API key** (decision 11): every LLM step (tagging fallback, scoring, writing) runs in the Claude Code session or its subagents, and Python only does deterministic work.
+- Python 3.12 with `requests`, `pydantic`, `sqlite3` (stdlib), `mcp` SDK, `pytest`. **No LLM API and no API key** (decision 11): every LLM step (tagging fallback, scoring, writing) runs in the agent session or its subagents, and Python only does deterministic work.
 - **Token budget:** the LLM sees only trimmed posts (no boilerplate, EEO text or benefits) and summaries. Fetching never costs tokens, and that includes browser-only sites. Fetchers filter with site parameters and a keyword include rule (decision 8). Scoring runs in batched subagents on smaller models (decision 10), with token usage logged per call.
 - **PII:** the DB, references, brand.yaml and generated resumes are all git-ignored. The logs hold IDs, not contact details.
 - **Auditability:** applications, brand changes and experiment assignments are append-only, with timestamps.
@@ -251,7 +251,7 @@ Work outside the five capabilities (housekeeping, resume v11, churn, blocked emp
 - **Q2.** Can I replace `references/position.md` with a trimmed `career-profile.md` (career facts and targets only, without finances)?
 - **Q3.** What contact info is allowed on the public resume and portfolio (phone, personal email, city)?
 - **Q4.** Should brand.yaml and the DB live only on this machine, or in a **private** GitHub repo for backup?
-- **Q5.** Should fetching be scheduled locally (Windows Task Scheduler) or only on demand through Claude? (Since decision 11, code fetchers need no LLM, so Task Scheduler can run them headless; tagging and scoring still need a session.)
+- **Q5.** Should fetching be scheduled locally (Windows Task Scheduler) or only on demand through an agent? (Since decision 11, code fetchers need no LLM, so Task Scheduler can run them headless; tagging and scoring still need a session.)
 - **Q6.** How will outcomes be captured? Manual `record_outcome`, or parsing of a dedicated application inbox? (Gmail would need connecting; a dedicated alias makes this much easier.)
 - **Q7.** After how many days without a response does an application count as "silence": 21 or 30?
 - **Q8.** Which hypothesis runs first? Also, is an LLM-written cover letter acceptable at all, given the truthfulness check?
