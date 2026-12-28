@@ -16,16 +16,17 @@ import time
 from collections import deque
 
 from elastic_match import db
-from elastic_match.ui import steps
+from elastic_match.ui import runner, steps
 
 ANNOUNCE_S = 1.8        # how long the cursor takes to reach a button before the step starts
 
 
-def run_process(argv: list[str], on_start, on_line) -> tuple[int, str, str]:
+def run_process(argv: list[str], on_start, on_line, *, stdin: str | None = None, env: dict | None = None) -> tuple[int, str, str]:
     """Run a command; stderr lines are passed on as they come. Returns (exit code, stdout, stderr)."""
-    proc = subprocess.Popen(argv, cwd=db.ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    proc = subprocess.Popen(argv, cwd=db.ROOT, stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", errors="replace",
-                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8", **(env or {})})
     on_start(proc)
     err: list[str] = []
 
@@ -36,6 +37,12 @@ def run_process(argv: list[str], on_start, on_line) -> tuple[int, str, str]:
 
     t = threading.Thread(target=drain, daemon=True)
     t.start()
+    if stdin is not None:
+        try:
+            proc.stdin.write(stdin)
+            proc.stdin.close()
+        except OSError:         # it ended before reading; its exit code says why
+            pass
     out = proc.stdout.read()
     proc.wait()
     t.join(timeout=5)
@@ -82,12 +89,12 @@ def describe(cmd: list[str], data) -> str:
 
 
 class Pilot:
-    def __init__(self, db_path, valves: steps.Valves, profile: str, *, runner=run_process, announce_s: float = ANNOUNCE_S):
+    def __init__(self, db_path, valves: steps.Valves, profile: str, *, run=run_process, announce_s: float = ANNOUNCE_S):
         self.db_path, self.valves, self.profile = db_path, valves, profile
-        self.runner, self.announce_s = runner, announce_s
+        self.run, self.announce_s = run, announce_s
         self.lock = threading.RLock()
         self.feed: deque = deque(maxlen=60)
-        self.report: dict | None = None         # what Claude last said, as the terminal would show it
+        self.report: dict | None = None         # what an agent last said, as the terminal would show it
         self.job: dict | None = None            # the step running now
         self.next: str | None = None            # the step the cursor is heading for
         self.on = False
@@ -139,19 +146,19 @@ class Pilot:
             try:
                 ctx = self.context(conn, app_ids)
                 if step.prompt:
-                    self._claude(step, ctx)
+                    self._agent(step, ctx)
                 else:
                     self._commands(step, ctx)
             finally:
                 conn.close()
         except Exception as e:  # noqa: BLE001 - shown in the feed; the page stays up
-            self.say(f"{step.title} failed: {type(e).__name__}", "bad")
+            self.say(f"{step.title} failed: {e if isinstance(e, runner.UnknownRunner) else type(e).__name__}", "bad")
             db.write_log("ui", step.id, repr(e))
         finally:
             with self.lock:
                 self.job = None
 
-    def _exec(self, argv: list[str]):
+    def _exec(self, argv: list[str], **kw):
         def started(proc):
             self._proc = proc
 
@@ -160,7 +167,7 @@ class Pilot:
                 self.say(text.removeprefix("[autoapply] "), "you")
 
         try:
-            return self.runner(argv, started, line)
+            return self.run(argv, started, line, **kw)
         finally:
             self._proc = None
 
@@ -181,23 +188,27 @@ class Pilot:
             elif cmd[0] in ("fetch", "apply", "autoapply"):
                 self.say(describe(cmd, data), "bad" if code else "info")
 
-    def _claude(self, step: steps.Step, ctx: steps.Ctx) -> None:
-        argv = steps.claude_command(*step.prompt(ctx))
-        if argv is None:
-            self.say(f"{step.title} needs Claude Code, which isn't installed", "bad")
+    def _agent(self, step: steps.Step, ctx: steps.Ctx) -> None:
+        agent = runner.for_step(step.id)
+        if not agent.installed():
+            self.say(f"{step.title} needs {agent.title}, which isn't installed", "bad")
             return
-        self.job.update(total=1, doing="Claude is working")
+        waiting = step.pending(ctx)
+        self.job.update(total=1, doing=f"{agent.title} is working")
         try:
-            code, out, err = self._exec(argv)
+            r = agent.run(step.id, step.prompt(ctx), self._exec, self.db_path)
         finally:
-            shutil.rmtree(db.ROOT / steps.SCRATCH, ignore_errors=True)    # it held answers and resume picks
+            shutil.rmtree(db.ROOT / runner.SCRATCH, ignore_errors=True)    # it held answers and resume picks
         self.job["done"] = 1
         if self._cancel:
             return
-        if code:
-            self.say(f"{step.title} failed, details in {db.write_log('ui', step.id, err or out)}", "bad")
+        if r.text:
+            self.report = {"title": step.title, "at": db.now(), "text": r.text[:8000]}
+        if not r.ok:
+            self.say(f"{step.title} failed: {r.why}. Details in {db.write_log('ui', step.id, r.log)}", "bad")
+        elif step.id == "score" and waiting and step.pending(ctx) >= waiting:       # its word isn't enough
+            self.say(f"{step.title}: {agent.title} finished, but nothing was scored. See the report", "bad")
         else:
-            self.report = {"title": step.title, "at": db.now(), "text": out.strip()[:8000]}
             self.say(f"{step.title}: done, see the report")
 
     def stop_job(self) -> dict:

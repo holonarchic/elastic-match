@@ -129,7 +129,7 @@ function render() {
     <div class="row"><span class="what">Sites where applications may be submitted for you</span>
       ${["greenhouse", "ashby"].map(c => `<label class="valve"><input type="checkbox" data-channel="${c}" ${v.channels.includes(c) ? "checked" : ""}>${c}</label>`).join("")}</div>
     <div class="row"><label class="what" for="daily">Most applications in a day</label><input id="daily" data-number="daily_limit" type="number" min="0" max="100" value="${v.daily_limit}"></div>
-    <div class="row"><label class="what" for="batch">Most jobs Claude scores in one go</label><input id="batch" data-number="score_limit" type="number" min="1" max="200" value="${v.score_limit}"></div>
+    <div class="row"><label class="what" for="batch">Most jobs scored in one go</label><input id="batch" data-number="score_limit" type="number" min="1" max="200" value="${v.score_limit}"></div>
     <div class="row"><label class="what" for="score">Lowest fit score to pick on its own (0 to 100)</label><input id="score" data-number="min_score" type="number" min="0" max="100" value="${v.min_score}"></div>
     <div class="row"><span class="what">Also search LinkedIn, Indeed and Glassdoor (opens browser windows)</span>
       <label class="valve"><input type="checkbox" data-valve="browser" ${v.browser ? "checked" : ""}>Include</label></div>`);

@@ -1,4 +1,4 @@
-"""The control room (decision 36). No command, browser or model runs: the runner is a stand-in."""
+"""The control room (decision 36). No command, browser or model runs: a stand-in runs instead."""
 import io
 import json
 import sys
@@ -10,7 +10,7 @@ import urllib.request
 import pytest
 
 from elastic_match import apply, db
-from elastic_match.ui import pilot, server, steps
+from elastic_match.ui import pilot, runner, server, steps
 
 TOML = """default_profile = "tech-vancouver"
 
@@ -44,14 +44,14 @@ class Fake:
     def __init__(self):
         self.ran = []
 
-    def __call__(self, argv, on_start, on_line):
+    def __call__(self, argv, on_start, on_line, **kw):
         self.ran.append(argv[2].removeprefix("elastic_match."))
         return 0, json.dumps({"status": "ok"}), ""
 
 
 def make_pilot(env, fake=None):
     tmp, path, _, _ = env
-    return pilot.Pilot(path, steps.Valves(tmp / "ui.json"), "tech-vancouver", runner=fake or Fake(), announce_s=0.01)
+    return pilot.Pilot(path, steps.Valves(tmp / "ui.json"), "tech-vancouver", run=fake or Fake(), announce_s=0.01)
 
 
 def test_valves_keep_comments_and_touch_only_autoapply(env):
@@ -113,7 +113,7 @@ def test_one_job_at_a_time_and_stopping_a_submit_closes_its_valve(env):
 
 def test_server_needs_its_token_and_host(env):
     tmp, path, conn, _ = env
-    s = server.make_server(path, "tech-vancouver", 0, runner=Fake())
+    s = server.make_server(path, "tech-vancouver", 0, run=Fake())
     threading.Thread(target=s.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{s.server_address[1]}"
 
@@ -147,23 +147,63 @@ def test_server_needs_its_token_and_host(env):
         s.server_close()
 
 
-def test_claude_steps_are_limited_to_named_commands(env, monkeypatch):
-    monkeypatch.setattr(steps.shutil, "which", lambda _: "claude")
-    ctx = steps.Ctx(env[2], {"score_limit": 5}, "tech-vancouver", "r", (3,))
-    for step in (s for s in steps.STEPS if s.prompt):
-        argv = steps.claude_command(*step.prompt(ctx))
-        allowed = argv[argv.index("--allowedTools") + 1:]
-        assert all(a in ("Agent", "Task", "Read", *steps._MAILBOX) or a.startswith("Bash(python -m elastic_match.")
-                   for a in allowed if not a.startswith(("Write(data/agent-io/", "Edit(data/agent-io/")))
-        assert not any("autoapply run" in a or a == "Bash(python -m elastic_match.autoapply:*)" for a in allowed)
+def use(env, name):
+    env[3].write_text(TOML + f'\n[agent]\nrunner = "{name}"\n', encoding="utf-8")
 
 
-def test_what_claude_says_is_kept_as_the_report(env, monkeypatch):
-    monkeypatch.setattr(steps.shutil, "which", lambda _: "claude")
+@pytest.fixture
+def installed(env, monkeypatch, tmp_path):
+    monkeypatch.setattr(runner.shutil, "which", lambda exe: f"/bin/{exe}")
+    monkeypatch.setattr(db, "DATA", tmp_path)
+    monkeypatch.setattr(runner, "SCRATCH", str(tmp_path / "agent-io"))
+    monkeypatch.setattr(runner, "REFUSALS", str(tmp_path / "agent-io" / "refused.txt"))
+    return env
+
+
+def test_what_the_agent_says_is_kept_as_the_report(installed):
     reply = "## Mail\n\n| Application | Now |\n|---|---|\n| 3 | interview |\n"
-    p = make_pilot(env, lambda argv, on_start, on_line: (0, reply, ""))
+    seen = {}
+
+    def ran(argv, on_start, on_line, **kw):
+        seen.update(kw)
+        return 0, reply, ""
+
+    p = make_pilot(installed, ran)
     p.start("mail")["thread"].join(10)
     assert p.state()["report"]["text"] == reply.strip() and p.report["title"] == "Check replies"
+    assert seen["env"]["ELASTIC_MATCH_STEP"] == "mail"
+    assert seen["env"]["ELASTIC_MATCH_DB"] == installed[1]
+
+
+def test_a_score_run_that_scored_nothing_is_not_called_done(installed):
+    installed[2].execute("UPDATE posts SET stage = 'needs_extraction'")
+    installed[2].commit()
+    p = make_pilot(installed, lambda *a, **kw: (0, "All done!", ""))
+    p.start("score")["thread"].join(10)
+    assert "nothing was scored" in p.feed[-1]["text"] and p.feed[-1]["kind"] == "bad"
+
+
+def test_other_agents_score_and_claude_does_the_rest(installed):
+    for name in ("codex", "antigravity"):
+        use(installed, name)
+        assert {s: runner.for_step(s).id for s in ("score", "write", "mail")} == {"score": name, "write": "claude", "mail": "claude"}
+    use(installed, "gpt")
+    with pytest.raises(ValueError):
+        runner.for_step("score")
+
+
+def test_an_agent_that_is_missing_is_said_so(installed, monkeypatch):
+    monkeypatch.setattr(runner.shutil, "which", lambda exe: None)
+    use(installed, "codex")
+    p = make_pilot(installed)
+    p.start("score")["thread"].join(10)
+    assert "needs Codex" in p.feed[-1]["text"]
+
+
+def test_a_process_gets_its_prompt_and_environment():
+    code, out, _ = pilot.run_process([sys.executable, "-c", "import os, sys; print(os.environ['X'] + sys.stdin.read())"],
+                                     lambda p: None, lambda s: None, stdin="ask", env={"X": "1"})
+    assert (code, out.strip()) == (0, "1ask")
 
 
 def test_a_save_command_reads_a_file_when_given_one(env, tmp_path, monkeypatch):

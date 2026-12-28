@@ -32,3 +32,12 @@ read = ["read_file"]
 write = ["write_file"]
 search = []           # done through the shell
 browser = []          # no documented name yet: those postings are left and reported
+
+# The jobs mailbox (decisions 34 and 35), reached through a mail server the owner has set up. `tools` is all an
+# agent may use there: reading only. Claude Code uses the connection in the owner's own settings, which must
+# carry this server name. For Codex and Antigravity put the server's address in `url` (an address only, never a
+# token), run scripts/sync_agents.py, and sign in from that agent once. While `url` is empty nothing is written.
+[mail]
+server = "jobs-gmail"
+url = ""
+tools = ["search_threads", "get_thread", "get_message", "list_labels"]
