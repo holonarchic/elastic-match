@@ -20,7 +20,7 @@ import yaml
 
 from elastic_match import answers, apply, autoapply, codes, db, rank, status
 from elastic_match.ui import pilot as pilot_mod
-from elastic_match.ui import steps
+from elastic_match.ui import runner, steps
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_BODY = 200_000
@@ -32,7 +32,8 @@ def snapshot(app) -> dict:
         ctx = app.pilot.context(conn)
         cards = []
         for s in steps.STEPS:
-            cards.append({"id": s.id, "title": s.title, "help": s.help, "valve": s.valve,
+            agent = runner.title(s.id) if s.prompt else ""
+            cards.append({"id": s.id, "title": s.title, "help": s.help.format(agent=agent), "valve": s.valve,
                           "open": s.valve is None or bool(ctx.valves[s.valve]), "pending": s.pending(ctx),
                           "ai": s.prompt is not None})
         by_stage = {r[0]: r[1] for r in conn.execute("SELECT stage, COUNT(*) FROM posts GROUP BY stage")}

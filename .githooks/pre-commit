@@ -1,0 +1,4 @@
+#!/bin/sh
+# Turn on once per clone: git config core.hooksPath .githooks
+if command -v python >/dev/null 2>&1; then exec python scripts/sync_agents.py --check; fi
+exec python3 scripts/sync_agents.py --check
