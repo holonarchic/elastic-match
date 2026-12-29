@@ -56,9 +56,10 @@ def ready() -> dict:
         return out
     search()
     # Picking, writing and submitting stay off: they would look for these jobs on a real application site.
-    on = {"find": True, "sort": True, "score": True, "write": False, "mail": False, "browser": False, "hold": True}
+    on = {"find": True, "sort": True, "score": True, "write": False, "mail": False, "browser": False, "hold": True,
+          "score_limit": 5}
     (ROOT / "data" / "ui.json").write_text(json.dumps(on), encoding="utf-8")
-    return {"status": "ok", "profile": "practice", "on": [k for k, v in on.items() if v]}
+    return {"status": "ok", "profile": "practice", "on": [k for k, v in on.items() if v is True]}
 
 
 def main() -> int:

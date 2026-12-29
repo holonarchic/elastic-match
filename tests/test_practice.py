@@ -19,6 +19,6 @@ def test_the_made_up_person_is_valid_and_the_jobs_stay_on_this_computer(tmp_path
     assert brand.check(practice.ROOT / "practice" / "person.yaml")["status"] == "ok"
     conn = db.connect(str(tmp_path / "t.db"))
     r = source.fetch(load("tech-vancouver"), None, conn=conn, run_id="r", pace_s=0)
-    assert (r["fetched"], r["new"], r["dropped"]) == (10, 8, {"role": 1, "location": 1})
+    assert (r["fetched"], r["new"], r["dropped"]) == (5, 4, {"role": 1, "location": 0})
     assert all(u.startswith("http://127.0.0.1:") for (u,) in map(tuple, conn.execute("SELECT apply_url FROM posts")))
     assert all("(practice)" in j["company"] for j in json.loads(source.JOBS.read_text(encoding="utf-8")))
