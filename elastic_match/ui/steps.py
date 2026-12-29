@@ -221,3 +221,38 @@ STEPS = (
          prompt=_mail_prompt),
 )
 BY_ID = {s.id: s for s in STEPS}
+
+# --- the smaller steps inside each one, for the page ------------------------------------------
+_PARTS = {
+    "prune": ("Clear old posts", "Removes postings that have expired."),
+    "registry": ("Update companies", "Refreshes which company boards to ask."),
+    "normalize": ("Clean up", "Puts titles, places and pay in one form."),
+    "dedupe": ("Remove duplicates", "Keeps one copy of a job posted twice."),
+    "tag": ("Tag", "Marks role, seniority and years asked for."),
+    "rank": ("Apply your rules", "Sets aside jobs outside your rules."),
+    "apply": ("Add the best", "Starts an application for each job above your lowest score, within your limits."),
+    "autoapply prepare": ("Read each form", "Finds the questions and fills in what you have answered before."),
+    "autoapply run": ("Fill and submit", "Works through the ready applications in a browser window, one at a time."),
+}
+_AGENT_PARTS = {        # what the agent does; it doesn't report which one it is on
+    "score": (("Read the job", "Takes one posting at a time."), ("Compare", "Checks each must-have against your background."),
+              ("Save the score", "Records 0 to 100 and the reason.")),
+    "write": (("Choose content", "Selects the facts that fit this job."),
+              ("Build the resume", "Fills the template word for word from your facts."),
+              ("Draft answers", "What only you know goes to Needs you.")),
+    "mail": (("Read mail", "Looks at the last 14 days."), ("Match", "Finds which application each message is about."),
+             ("Record", "Saves callbacks, interviews and rejections.")),
+}
+_SITES = {"hnhiring": "Hacker News", "ycombinator": "Y Combinator", "linkedin": "LinkedIn", "practice": "Practice jobs",
+          "careers": "Career pages"}
+
+
+def part(cmd: list[str]) -> tuple[str, str]:
+    """A command's name and what it does, in the person's words."""
+    if cmd[0] == "fetch":
+        return _SITES.get(cmd[1], cmd[1].replace("_", " ").capitalize()), "Asks for new postings."
+    return _PARTS.get(cmd[0]) or _PARTS.get(" ".join(cmd[:2])) or (" ".join(cmd[:2]), "")
+
+
+def parts(step: Step, ctx: Ctx) -> list[tuple[str, str]]:
+    return list(_AGENT_PARTS[step.id]) if step.prompt else [part(c) for c in step.commands(ctx)]

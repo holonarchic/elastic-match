@@ -1,6 +1,6 @@
 """One job at a time, and the autopilot that presses the buttons.
 
-Once started, the autopilot keeps going until it is paused: announce the next step (the page moves its cursor
+Once started, the autopilot keeps going until it is paused: announce the next step (the page moves its marker
 there), wait long enough for the person to stop it, run it, move on, and when nothing is left, watch for new
 work. A step is tried again only when the amount of work waiting for it has changed, its switch was turned
 back on, or its time to look again has come (REPEAT_S), so one that fails or can't progress never loops.
@@ -22,7 +22,7 @@ from elastic_match.ui import runner, steps
 
 REPEAT_S = {"find": 24 * 3600, "mail": 3600}     # look outside again after this long, whatever is waiting
 IDLE_S = 2.0            # how often it looks for new work when there is none
-ANNOUNCE_S = 1.8        # how long the cursor takes to reach a button before the step starts
+ANNOUNCE_S = 1.8        # how long the page's marker takes to reach a step before it starts
 
 
 def run_process(argv: list[str], on_start, on_line, *, stdin: str | None = None, env: dict | None = None) -> tuple[int, str, str]:
@@ -77,7 +77,8 @@ def describe(cmd: list[str], data) -> str:
     status, name = d.get("status"), cmd[0]
     if name == "fetch":
         if status == "ok":
-            return f"{cmd[1]}: {d.get('new', 0)} new"
+            dropped = sum((d.get("dropped") or {}).values())
+            return f"{cmd[1]}: {d.get('new', 0)} new" + (f", {dropped} didn't fit your search" if dropped else "")
         return f"{cmd[1]}: {status or 'failed'}" + (f" ({d['notes']})" if d.get("notes") else "")
     if name == "dedupe" and "canonical" in d:
         return f"Sorted {d['checked']} job(s): {d['canonical']} kept, {d['duplicates']} duplicate(s) removed"
@@ -102,7 +103,7 @@ class Pilot:
         self.feed: deque = deque(maxlen=60)
         self.report: dict | None = None         # what an agent last said, as the terminal would show it
         self.job: dict | None = None            # the step running now
-        self.next: str | None = None            # the step the cursor is heading for
+        self.next: str | None = None            # the step the marker is heading for
         self.on = False
         self.held: str | None = None            # the step that just finished, while the person checks it
         self.note = ""                          # why the autopilot stopped
@@ -125,7 +126,13 @@ class Pilot:
                 job = {**self.job, "seconds": int(time.monotonic() - self.job["started"])}
                 del job["started"]
             return {"on": self.on, "held": self.held, "next": self.next, "note": self.note, "job": job, "feed": list(self.feed)[::-1],
-                    "report": self.report}
+                    "report": self.report, "again": self._again()}
+
+    def _again(self) -> int | None:
+        """Seconds until the autopilot searches for jobs again by itself."""
+        if not self.on or "find" not in self._tried or not self.valves.local()["find"]:
+            return None
+        return max(0, int(REPEAT_S["find"] - (time.monotonic() - self._tried["find"][1])))
 
     # --- a step ----------------------------------------------------------------------------
 
@@ -140,9 +147,9 @@ class Pilot:
             if self.job:
                 return {"status": "busy", "notes": f"'{self.job['title']}' is still running"}
             if step.id == "send" and not self.valves.read()["send"]:
-                return {"status": "closed", "notes": "Open the Submit valve first"}
+                return {"status": "closed", "notes": "Switch Submit on first"}
             self.job = {"step": step.id, "title": step.title, "by": by, "started": time.monotonic(),
-                        "done": 0, "total": 0, "doing": ""}
+                        "done": 0, "total": 0, "doing": "", "part": None, "waiting": 0}
             self._cancel = False
         thread = threading.Thread(target=self._run, args=(step, app_ids), daemon=True)
         thread.start()
@@ -153,6 +160,7 @@ class Pilot:
             conn = db.connect(self.db_path)
             try:
                 ctx = self.context(conn, app_ids)
+                self.job["waiting"] = step.pending(ctx)
                 if step.prompt:
                     self._agent(step, ctx)
                 else:
@@ -185,7 +193,7 @@ class Pilot:
         for n, cmd in enumerate(commands):
             if self._cancel:
                 return
-            self.job["doing"] = cmd[1] if cmd[0] == "fetch" else " ".join(cmd[:2])
+            self.job.update(part=n, doing=("Asking " if cmd[0] == "fetch" else "") + steps.part(cmd)[0])
             extra = ["--db", str(self.db_path)] if self.db_path else []
             code, out, err = self._exec([sys.executable, "-m", f"elastic_match.{cmd[0]}", *cmd[1:], *extra])
             data = last_json(out)
@@ -211,7 +219,7 @@ class Pilot:
         if self._cancel:
             return
         if r.text:
-            self.report = {"title": step.title, "at": db.now(), "text": r.text[:8000]}
+            self.report = {"step": step.id, "title": step.title, "at": db.now(), "text": r.text[:8000]}
         if not r.ok:
             self.say(f"{step.title} failed: {r.why}. Details in {db.write_log('ui', step.id, r.log)}", "bad")
         elif step.id == "score" and waiting and step.pending(ctx) >= waiting:       # its word isn't enough
@@ -348,7 +356,7 @@ class Pilot:
                         return
                     if not self._wait(generation, self.announce_s):
                         return
-                    if not self._allowed(step):                        # stopped while the cursor was on its way
+                    if not self._allowed(step):                        # stopped while the marker was on its way
                         self.next = None
                         continue
                     r = self.start(step.id, by="autopilot")

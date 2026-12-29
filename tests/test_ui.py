@@ -189,8 +189,13 @@ def test_server_needs_its_token_and_host(env):
         assert json.loads(call("/api/item", {"do": "queue", "post": post_id})[1])["status"] == "ok"
         state = json.loads(call("/api/state")[1])
         assert [x["id"] for x in state["steps"]] == [x.id for x in steps.STEPS]
-        assert state["applications"][0]["summary"] == "Engineer @ Acme"
-        app_id = state["applications"][0]["app_id"]
+        card = state["flow"]["cards"][0]
+        assert (card["title"], card["company"], card["bucket"]) == ("Engineer", "Acme", "check")
+        assert all(len(x["parts"]) >= 1 for x in state["steps"])
+        for name in server.FILES:                    # the page's own files; nothing else is served without the token
+            assert call(name, token="")[0] == 200
+        assert call("/room.py", token="")[0] == 403 and call("/../server.py", token="")[0] == 403
+        app_id = card["app"]["id"]
         call("/api/item", {"do": "submitted", "app": app_id})
         call("/api/item", {"do": "outcome", "app": app_id, "stage": "interview"})
         assert apply.listing(conn)[0]["state"] == "interviewing"
@@ -267,3 +272,58 @@ def test_a_save_command_reads_a_file_when_given_one(env, tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"not json")))   # must be replaced by the file
     assert mail.main(["sort", "--db", env[1], "--input", str(f)]) == 0
     sys.stdin.close()
+
+
+def test_every_job_is_in_the_bucket_of_the_step_that_takes_it_next(env):
+    from elastic_match.ui import flow
+    conn = env[2]
+
+    def post(n, **fields):
+        pid = db.post_id("greenhouse", n)
+        db.upsert_post(conn, "greenhouse", n, {"company": "Acme", "title": f"Job {n}", "url": f"https://x.test/{n}"},
+                       run_id="r", profile="tech-vancouver")
+        if fields:
+            conn.execute(f"UPDATE posts SET {', '.join(k + ' = ?' for k in fields)} WHERE id = ?", (*fields.values(), pid))
+        return pid
+
+    want = {db.post_id("greenhouse", "1"): "sort", post("2", stage="tagged"): "sort", post("3", stage="needs_extraction"): "score",
+            post("4", stage="tagged", hard_pass=1): "score", post("5", stage="scored", hard_pass=1): "choose",
+            post("6", stage="scored", hard_pass=0, hard_reason="location,seniority"): "aside", post("7", stage="duplicate"): "aside"}
+    for n, status, bucket in (("a", "queued", "check"), ("b", "ready", "send"), ("c", "submitted", "mail"), ("d", "unconfirmed", "you"),
+                              ("e", "parked", "you"), ("f", "withdrawn", "aside"), ("g", "queued", "write"), ("h", "submitted", "done")):
+        pid = post(n, stage="scored", hard_pass=1)
+        apply.queue(conn, pid)
+        conn.execute("UPDATE applications SET status = ? WHERE post_id = ?", (status, pid))
+        app_id = conn.execute("SELECT id FROM applications WHERE post_id = ?", (pid,)).fetchone()[0]
+        if n == "g":
+            conn.execute("INSERT INTO application_forms VALUES (?, '{}', '')", (app_id,))
+        if n == "h":
+            conn.execute("INSERT INTO outcomes (application_id, stage, at) VALUES (?, 'interview', '')", (app_id,))
+        want[pid] = bucket
+    out = flow.buckets(conn)
+    assert {c["id"]: c["bucket"] for c in out["cards"]} == want
+    assert sum(out["counts"].values()) == len(want)
+    notes = {c["title"]: c["note"] for c in out["cards"]}
+    assert notes["Job 6"] == "Outside your places; wrong seniority" and "already here" in notes["Job 7"]
+
+    for n in range(20):
+        post(f"more{n}")
+    out = flow.buckets(conn)
+    assert out["counts"]["sort"] == 22 and sum(c["bucket"] == "sort" for c in out["cards"]) == flow.SHOWN
+
+
+def test_the_page_is_told_which_part_is_running_and_how_far_it_is(env, monkeypatch):
+    monkeypatch.setattr(steps, "_sources", lambda ctx: ["greenhouse", "ashby"])
+    monkeypatch.setattr(steps.fetch, "list_sources", lambda p: [])
+    seen = []
+
+    def ran(argv, on_start, on_line, **kw):
+        seen.append((p.job["part"], p.job["doing"], p.job["done"]))
+        return 0, '{"status": "ok"}', ""
+
+    p = make_pilot(env, ran)
+    p.start("find")["thread"].join(10)
+    assert seen == [(0, "Clear old posts", 0), (1, "Asking Greenhouse", 1), (2, "Asking Ashby", 2)]
+    job = {"step": "score", "waiting": 5, "total": 1, "done": 0}
+    server.measure(job, {"pending": 3}, {"score_limit": 4})
+    assert (job["done"], job["total"]) == (2, 4)
