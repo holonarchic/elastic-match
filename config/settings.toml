@@ -26,8 +26,8 @@ delegate_user_browser_authority = true  # launch the browser as the owner would 
 challenge_wait_s = 300  # how long a run waits for the owner to clear a security check or sign-in wall in the window
 nav_retries = 2         # extra tries, with backoff, for a navigation that times out
 
-# The control room's agent (elastic_match/ui/runner.py, decision 38): "claude", "codex" or "antigravity".
-# Codex and Antigravity run only the Score step so far; Claude Code does Write and Mail whatever this says.
+# Whose subscription scores jobs (elastic_match.score through acpx, decision 39): "claude", "codex" or "antigravity".
+# Claude Code does the control room's Write and Mail steps whatever this says (decision 38).
 [agent]
 runner = "claude"
 

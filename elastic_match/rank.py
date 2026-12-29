@@ -14,7 +14,7 @@ rank_score once saved. Ordering: hard_pass first, then posts an LLM has read (th
 are on different scales), then rank_score.
 
 The LLM step reads the compact brand inventory (brand/inventory.md, decision 15), never raw
-references/. Without it, `pull` answers {"status": "no_brand"}. Code never calls a model.
+references/. Without it, `pull` answers {"status": "no_brand"}. This module never calls a model; elastic_match.score does.
 
 Scores are versioned by a hash of the inventory. When it changes, `pull` also returns the
 hard-passed `scored` posts last read against another version, after the never-read ones. A stale

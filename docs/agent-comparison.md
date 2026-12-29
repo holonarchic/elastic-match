@@ -1,16 +1,16 @@
 # Comparing the agents
 
-Decision 38 lets Codex and Antigravity run the Score step. This check shows whether they do it well enough, and whether their limits hold.
+Any of the three can score jobs (decision 39). This check shows whether they do it well enough, and whether a full session's limits hold (decision 38).
 
 ## Run it
 
-Install and sign in to each agent (`claude`, `codex`, `agy`), then from the repo root:
+Install acpx (`npm install -g acpx`), and install and sign in to each agent (`claude`, `codex`, `agy`), then from the repo root:
 
 ```
 python scripts/compare_agents.py
 ```
 
-It needs posts that are ready to score in the database and an approved brand. Each agent works on its own copy in `data/compare/`; the real database isn't changed and nothing is submitted. An agent that isn't installed is marked `missing`.
+It needs posts that are ready to score in the database and an approved brand. Each agent works on its own copy in `data/compare/`; the real database isn't changed and nothing is submitted. An agent that isn't installed is marked `missing`, as are all of them without acpx.
 
 ## What to look for
 

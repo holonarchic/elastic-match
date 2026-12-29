@@ -32,10 +32,10 @@ def snapshot(app) -> dict:
         ctx = app.pilot.context(conn)
         cards = []
         for s in steps.STEPS:
-            agent = runner.title(s.id) if s.prompt else ""
+            agent = runner.title(s.id) if s.ai else ""
             cards.append({"id": s.id, "title": s.title, "help": s.help.format(agent=agent), "valve": s.valve,
                           "open": s.valve is None or bool(ctx.valves[s.valve]), "pending": s.pending(ctx),
-                          "ai": s.prompt is not None})
+                          "ai": s.ai})
         by_stage = {r[0]: r[1] for r in conn.execute("SELECT stage, COUNT(*) FROM posts GROUP BY stage")}
         apps = apply.listing(conn, limit=200)
         channels = {r["id"]: r["channel"] for r in conn.execute("SELECT id, channel FROM applications")}

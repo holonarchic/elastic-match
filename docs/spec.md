@@ -185,7 +185,7 @@ elastic_match/
 - **Hard gates at distribution** (not sourcing): location/remote scope, and seniority more than one step above the arm being tested.
 - **Variant assembly (decision 31):** the `resume-tailor` agent selects brand IDs and their order (roles, bullets, education notes, skills, layout); code copies all text verbatim from `brand.yaml` into the fixed, modular SheetsResume template (`templates/resume/sheets/`, one partial per section, no summary) → Typst → one-page PDF. The agent writes no resume text. The cover letter is a constrained LLM draft that only uses brand facts and gets a **truthfulness check**: every claim must trace back to a brand item ID.
 - **Submission:** all channels start as **queued for one-click human submission**: the queue shows the post URL, the files and pre-filled answers. Auto-submit only happens per channel once the owner grants standing permission. Every submission writes an `applications` row *before* it goes out.
-- **Scoring** is done by scoring subagents (decision 10/11) that read trimmed posts and write scores back through MCP/CLI. Code never calls a model.
+- **Scoring** is done by `elastic_match.score`, which asks one of the owner's subscriptions through acpx (decision 39), or by scoring subagents (decision 10) that read trimmed posts and write scores back through the CLI.
 - **MCP tools:** `score_posts(ids|query)` (returns the batch to score, stores results), `queue_application(post_id, hypothesis_id?)`, `list_queue()`, `mark_submitted(app_id)`, `record_outcome(app_id, stage, note)`.
 
 ### 5.3 Experiments

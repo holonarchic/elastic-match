@@ -6,7 +6,7 @@
 Fetchers queue a post they couldn't parse with `db.save_raw_page`: its trimmed page text goes to
 `raw_pages` and the post waits at stage `needs_extraction`. `pull` hands a batch of those to a
 posting-extractor; `save` takes the fields it read back, checks them, and returns each post to
-`fetched` so it joins normalize -> dedupe like any other post. Code never calls a model.
+`fetched` so it joins normalize -> dedupe like any other post. This module never calls a model; elastic_match.score does.
 
 Shards (post id mod n) are disjoint, so parallel extractors never share a post. Saved posts leave
 the queue, so an extractor pulls again from the top of its shard after each save.

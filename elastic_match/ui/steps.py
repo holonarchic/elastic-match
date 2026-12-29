@@ -137,6 +137,14 @@ def _choosable(ctx: Ctx) -> int:
                   version, ctx.valves["min_score"], *channels)
 
 
+def _score_commands(ctx: Ctx) -> list[list[str]]:
+    """Pages code couldn't parse are read first, so they can be scored in the same pass (elastic_match.score, decision 39)."""
+    limit = str(ctx.valves["score_limit"])
+    pages = _count(ctx.conn, "SELECT COUNT(*) FROM posts WHERE stage = 'needs_extraction'")
+    first = [["score", "extract", "--limit", limit], ["normalize"], ["dedupe"], ["tag"], ["rank", "filter"]] if pages else []
+    return [*first, ["score", "posts", "--limit", limit]]
+
+
 def _checkable(ctx: Ctx) -> int:
     return sum(a["resume_variant_id"] is not None for a in apply.line(ctx.conn, ("queued",)))
 
@@ -152,21 +160,11 @@ def _sendable(ctx: Ctx) -> int:
 
 
 # --- the steps that need an agent -------------------------------------------------------------
-# Python never calls a model (decision 11): these start a headless agent session on the owner's subscription
-# (elastic_match/ui/runner.py), limited to the commands in elastic_match/stepguard.py.
+# These start a headless agent session on the owner's subscription (elastic_match/ui/runner.py), limited to the
+# commands in elastic_match/stepguard.py. Scoring isn't one: Python asks for it through elastic_match.score.
 
 _WAIT = ("Run every subagent in the foreground and wait for all of them before you finish. Never ask a question. "
          "Reply with counts only.")
-
-
-def _score_prompt(ctx: Ctx) -> str:
-    limit = ctx.valves["score_limit"]
-    rankers = min(4, -(-limit // 20))
-    return (f"Follow step 4 of .agents/skills/coordinator/SKILL.md for posts already in the database, profile "
-            f"{ctx.profile}, run_id {ctx.run_id}: dispatch posting-extractor for posts at needs_extraction, run the "
-            f"code stages, then score at most {limit} posts in total: dispatch {rankers} post-ranker subagent(s), shards "
-            f"0/{rankers} upward, each with batches 1 and limit {max(1, limit // rankers)}, and no further wave. Don't "
-            f"fetch, queue or apply. {_WAIT}")
 
 
 def _write_prompt(ctx: Ctx) -> str:
@@ -200,23 +198,24 @@ class Step:
     valve: str | None                    # None: always allowed
     pending: object                      # ctx -> how much there is to do
     commands: object = None              # ctx -> [[module, arg, ...], ...]
-    prompt: object = None                # ctx -> what to ask, for the steps that need an agent
+    prompt: object = None                # ctx -> what to ask, for the steps that need an agent session
+    ai: bool = False                     # it spends the owner's AI subscription
 
 
 STEPS = (
     Step("find", "Find jobs", "Looks for new postings", "find", lambda c: len(_sources(c)), _find_commands),
     Step("sort", "Sort", "Cleans up and removes duplicates", None, _unsorted,
          lambda c: [["normalize"], ["dedupe"], ["tag"], ["rank", "filter"]]),
-    Step("score", "Score fit", "{agent} reads each job against your background", "score", _unscored, prompt=_score_prompt),
+    Step("score", "Score fit", "{agent} reads each job against your background", "score", _unscored, _score_commands, ai=True),
     Step("choose", "Pick the best", "Adds the best matches to your applications", "choose", _choosable,
          lambda c: [["apply", "autoqueue", "--profile", c.profile]]),
     Step("check", "Read forms", "Fills in what is already known", "write", _checkable,
          lambda c: [["autoapply", "prepare"]]),
     Step("write", "Write resumes", "{agent} picks resume content and drafts answers", "write", _unwritten,
-         prompt=_write_prompt),
+         prompt=_write_prompt, ai=True),
     Step("send", "Submit", "Fills and submits forms in a browser window", "send", _sendable,
          lambda c: [["autoapply", "run"]]),
     Step("mail", "Check replies", "{agent} reads the jobs mailbox and records answers", "mail", _awaiting_reply,
-         prompt=_mail_prompt),
+         prompt=_mail_prompt, ai=True),
 )
 BY_ID = {s.id: s for s in STEPS}

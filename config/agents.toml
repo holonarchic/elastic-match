@@ -12,6 +12,13 @@ claude = "sonnet"
 codex = ""
 antigravity = "pro"
 
+# The model asked through acpx (elastic_match.ask, decision 39). "" = the agent's own default. A name the agent
+# doesn't offer makes the question fail.
+[models.ask]
+claude = "sonnet"
+codex = ""
+antigravity = ""
+
 # limit -> the agent's own tool names. Codex has no per-helper tool list, so there the limits are only
 # written into the instructions. Antigravity can hang on a tool name it doesn't know: list only names
 # from its docs (https://antigravity.google/docs/subagents/).
