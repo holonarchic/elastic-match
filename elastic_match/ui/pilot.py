@@ -79,6 +79,8 @@ def describe(cmd: list[str], data) -> str:
         if status == "ok":
             return f"{cmd[1]}: {d.get('new', 0)} new"
         return f"{cmd[1]}: {status or 'failed'}" + (f" ({d['notes']})" if d.get("notes") else "")
+    if name == "dedupe" and "canonical" in d:
+        return f"Sorted {d['checked']} job(s): {d['canonical']} kept, {d['duplicates']} duplicate(s) removed"
     if name == "apply":
         return f"Picked {d.get('queued', 0)} job(s)" if status == "ok" else f"Picking: {status}"
     if cmd[:2] == ["autoapply", "prepare"]:
@@ -191,7 +193,7 @@ class Pilot:
             if code and data is None:
                 log = db.write_log("ui", step.id, err or out)
                 self.say(f"{' '.join(cmd[:2])} failed, details in {log}", "bad")
-            elif cmd[0] in ("fetch", "apply", "autoapply"):
+            elif cmd[0] in ("fetch", "dedupe", "apply", "autoapply"):
                 self.say(describe(cmd, data), "bad" if code else "info")
 
     def _agent(self, step: steps.Step, ctx: steps.Ctx) -> None:
