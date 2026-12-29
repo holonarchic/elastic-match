@@ -21,7 +21,7 @@ from elastic_match import apply, db, fetch, rank
 
 SETTINGS = db.ROOT / "config" / "settings.toml"
 CHANNELS = ("greenhouse", "ashby")          # the forms elastic_match.submit can fill
-LOCAL_VALVES = {"find": True, "browser": False, "score": False, "write": False, "mail": False}
+LOCAL_VALVES = {"find": True, "sort": True, "browser": False, "score": False, "write": False, "mail": False}
 LOCAL_NUMBERS = {"score_limit": 40}           # most jobs one pass scores: it spends the owner's subscription   # kept beside the database
 
 
@@ -205,7 +205,7 @@ class Step:
 
 STEPS = (
     Step("find", "Find jobs", "Looks for new postings", "find", lambda c: len(_sources(c)), _find_commands),
-    Step("sort", "Sort", "Cleans up and removes duplicates", None, _unsorted,
+    Step("sort", "Sort", "Cleans up and removes duplicates", "sort", _unsorted,
          lambda c: [["normalize"], ["dedupe"], ["tag"], ["rank", "filter"]]),
     Step("score", "Score fit", "{agent} reads each job against your background", "score", _unscored, prompt=_score_prompt),
     Step("choose", "Pick the best", "Adds the best matches to your applications", "choose", _choosable,

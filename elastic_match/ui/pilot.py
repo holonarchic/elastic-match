@@ -1,8 +1,10 @@
 """One job at a time, and the autopilot that presses the buttons.
 
-The autopilot makes one pass over the steps: announce the next one (the page moves its cursor there),
-wait long enough for the person to stop it, run it, move on. Each step is tried at most once per pass, so
-a step that fails or can't progress never loops. It stops the moment the person runs a step themselves.
+Once started, the autopilot keeps going until it is paused: announce the next step (the page moves its cursor
+there), wait long enough for the person to stop it, run it, move on, and when nothing is left, watch for new
+work. A step is tried again only when the amount of work waiting for it has changed, its switch was turned
+back on, or its time to look again has come (REPEAT_S), so one that fails or can't progress never loops.
+Every step has its own switch: stopping one leaves the others running. Running a step yourself pauses it.
 """
 from __future__ import annotations
 
@@ -18,6 +20,8 @@ from collections import deque
 from elastic_match import db
 from elastic_match.ui import runner, steps
 
+REPEAT_S = {"find": 24 * 3600, "mail": 3600}     # look outside again after this long, whatever is waiting
+IDLE_S = 2.0            # how often it looks for new work when there is none
 ANNOUNCE_S = 1.8        # how long the cursor takes to reach a button before the step starts
 
 
@@ -102,6 +106,7 @@ class Pilot:
         self._generation = 0                    # a new pass or a pause retires the old thread
         self._proc = None
         self._cancel = False
+        self._tried: dict[str, tuple[int, float]] = {}     # step -> (what was still waiting after it ran, when)
 
     def say(self, text: str, kind: str = "info") -> None:
         self.feed.append({"at": db.now(), "text": text, "kind": kind})
@@ -228,6 +233,26 @@ class Pilot:
             self.say(f"Stopped: {self.job['title']}")
             return {"status": "ok"}
 
+    def switch(self, name: str, value) -> None:
+        """Turn a valve. Closing a step's own valve while it runs stops that step; the others carry on."""
+        self.valves.set(name, value)
+        with self.lock:
+            step = next((s for s in steps.STEPS if s.valve == name), None)
+            if step is None:
+                return
+            if value:
+                self._tried.pop(step.id, None)
+                self.say(f"{step.title}: resumed")
+                return
+            self.say(f"{step.title}: stopped")
+            if self.job and self.job["step"] == step.id:
+                if step.id == "send":           # never killed mid-click, see stop_job
+                    self.say("Finishing the application it is on first")
+                    return
+                self._cancel = True
+                if self._proc is not None:
+                    kill_tree(self._proc)
+
     # --- the autopilot -----------------------------------------------------------------------
 
     def resume(self) -> dict:
@@ -235,6 +260,7 @@ class Pilot:
             if self.on:
                 return {"status": "ok"}
             self.on, self.note = True, ""
+            self._tried.clear()
             self._generation += 1
             generation = self._generation
         thread = threading.Thread(target=self._drive, args=(generation,), daemon=True)
@@ -267,26 +293,54 @@ class Pilot:
             time.sleep(min(0.1, seconds))
         return self._live(generation)
 
+    def _show(self, generation: int, *, next: str | None = None, note: str = "") -> bool:
+        """What the page says, unless a pause got there first."""
+        with self.lock:
+            if self._live(generation):
+                self.next, self.note = next, note
+                return True
+            return False
+
+    def _due(self, step: steps.Step) -> bool:
+        waiting = self._pending(step)
+        if not waiting or not self._allowed(step):
+            return False
+        left, at = self._tried.get(step.id, (None, 0.0))
+        if left is None:
+            return True
+        repeat = REPEAT_S.get(step.id)
+        if repeat and time.monotonic() - at >= repeat:
+            return True
+        return step.id != "find" and waiting != left      # what waits for "find" is sites, not work
+
     def _drive(self, generation: int) -> None:
         try:
-            for step in steps.STEPS:
-                while self.job and self._live(generation):        # something the person started
-                    time.sleep(0.2)
-                if not self._live(generation):
-                    return
-                if not self._allowed(step) or not self._pending(step):
-                    continue
-                self.next = step.id
-                if not self._wait(generation, self.announce_s):
-                    return
-                if not self._allowed(step):                        # closed while the cursor was on its way
-                    continue
-                r = self.start(step.id, by="autopilot")
-                self.next = None
-                if r["status"] == "ok":
-                    r["thread"].join()
-            if self._live(generation):
-                self.note = "Done for now."
+            while self._live(generation):
+                ran = False
+                for step in steps.STEPS:
+                    while self.job and self._live(generation):        # something the person started
+                        time.sleep(0.2)
+                    if not self._live(generation):
+                        return
+                    if not self._due(step):
+                        continue
+                    if not self._show(generation, next=step.id):
+                        return
+                    if not self._wait(generation, self.announce_s):
+                        return
+                    if not self._allowed(step):                        # stopped while the cursor was on its way
+                        self.next = None
+                        continue
+                    r = self.start(step.id, by="autopilot")
+                    self.next = None
+                    if r["status"] == "ok":
+                        ran = True
+                        r["thread"].join()
+                        if self._allowed(step):                        # one stopped midway starts afresh when resumed
+                            self._tried[step.id] = (self._pending(step), time.monotonic())
+                if not ran:
+                    self._show(generation, note="Nothing to do right now. Watching for new work.")
+                    self._wait(generation, IDLE_S)
         except Exception as e:  # noqa: BLE001
             self.note = f"Stopped on an error ({type(e).__name__})."
             db.write_log("ui", "pilot", repr(e))

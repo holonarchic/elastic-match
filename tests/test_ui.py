@@ -3,6 +3,7 @@ import io
 import json
 import sys
 import threading
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -49,6 +50,13 @@ class Fake:
         return 0, json.dumps({"status": "ok"}), ""
 
 
+def until(test, seconds=10):
+    end = time.monotonic() + seconds
+    while not test():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.02)
+
+
 def make_pilot(env, fake=None):
     tmp, path, _, _ = env
     return pilot.Pilot(path, steps.Valves(tmp / "ui.json"), "tech-vancouver", run=fake or Fake(), announce_s=0.01)
@@ -79,9 +87,39 @@ def test_autopilot_runs_only_what_the_valves_allow(env, monkeypatch):
     fake = Fake()
     p = make_pilot(env, fake)
     p.valves.set("find", False)
-    p.resume()["thread"].join(10)
-    assert fake.ran == ["normalize", "dedupe", "tag", "rank"]        # only the step that needs no valve
-    assert p.on is False and p.note == "Done for now."
+    driving = p.resume()["thread"]
+    until(lambda: "Watching" in p.note)
+    assert fake.ran == ["normalize", "dedupe", "tag", "rank"]        # the only step switched on; not tried again
+    assert p.on is True                                              # it keeps watching until paused
+    p.switch("find", True)
+    until(lambda: "fetch" in fake.ran)
+    until(lambda: "Watching" in p.note)
+    assert fake.ran.count("fetch") == 1
+    p.pause()
+    driving.join(10)
+    assert p.on is False and not driving.is_alive()
+
+
+def test_stopping_one_step_leaves_the_autopilot_running(env, monkeypatch):
+    monkeypatch.setattr(steps, "_sources", lambda ctx: ["greenhouse", "ashby"])
+    monkeypatch.setattr(steps.fetch, "list_sources", lambda p: [])
+    ran, inside, go = [], threading.Event(), threading.Event()
+
+    def slow(argv, on_start, on_line, **kw):
+        ran.append(argv[2].removeprefix("elastic_match."))
+        if ran[-1] == "fetch":
+            inside.set()
+            go.wait(10)
+        return 0, '{"status": "ok"}', ""
+
+    p = make_pilot(env, slow)
+    p.resume()
+    assert inside.wait(10)
+    p.switch("find", False)
+    go.set()
+    until(lambda: "rank" in ran)
+    assert p.on is True and ran.count("fetch") == 1                  # the second site was never asked
+    p.pause()
 
 
 def test_a_person_takes_over_and_submit_needs_its_valve(env):

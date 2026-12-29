@@ -128,7 +128,7 @@ def post(app, route: str, body: dict) -> dict:
     if route == "/api/stop":
         return p.stop_job()
     if route == "/api/valve":
-        p.valves.set(str(body.get("name")), body.get("value"))
+        p.switch(str(body.get("name")), body.get("value"))
         return {"status": "ok"}
     if route == "/api/item":
         return item_action(app, body)

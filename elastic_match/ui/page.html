@@ -26,6 +26,13 @@ a{color:var(--go)}
 .step{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}
 .step.running{border-color:var(--go);box-shadow:0 0 0 2px var(--go)}
 .step.next{border-color:var(--go)}
+.step.off{border-style:dashed}
+.step.off b,.step.off small{opacity:.55}
+.switch{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:12px}
+.switch button{font-size:12px;padding:4px 10px}
+.switch .halt{color:var(--bad)}.switch .go{color:var(--ok);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}
+.step.off .dot{background:var(--soft)}
 .step b{font-size:13px}
 .step small{color:var(--soft);flex:1}
 .valve{display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer}
@@ -62,7 +69,7 @@ a{color:var(--go)}
     <div><h1>Elastic Match</h1><div class="soft" id="summary">Loading…</div></div>
     <div>
       <button class="main" id="auto">Start autopilot</button>
-      <button id="stop" hidden>Stop</button>
+      <button id="stop" hidden>Stop everything</button>
     </div>
   </header>
   <div class="card" id="now" hidden></div>
@@ -114,15 +121,15 @@ function render() {
     put("now", `<b>${esc(job.title)}</b> <span class="soft">${esc(job.doing)} · ${job.seconds}s · started by ${esc(job.by)}</span>
       <div class="bar ${job.total <= 1 ? "wait" : ""}"><i style="width:${pct}%"></i></div>
       ${job.step === "send" ? sending(p.feed) : ""}`);
-  } else put("now", `<span class="soft">${esc(p.on ? "Autopilot is moving to the next step…" : p.note)}</span>`);
+  } else put("now", `<span class="soft">${esc(p.on ? (p.note || "Autopilot is moving to the next step…") : p.note)}</span>`);
 
   put("steps", S.steps.map(s => `
-    <div class="step ${job?.step === s.id ? "running" : ""} ${p.next === s.id ? "next" : ""}">
+    <div class="step ${s.open ? "" : "off"} ${job?.step === s.id ? "running" : ""} ${p.next === s.id ? "next" : ""}">
       <b>${esc(s.title)}</b><small>${esc(s.help)}</small>
       <div>${s.pending ? `<span class="tag">${s.pending} ${s.id === "find" ? "sites" : "waiting"}</span>` : '<span class="soft">nothing waiting</span>'}</div>
       <button data-step="${s.id}" ${job || !s.pending ? "disabled" : ""}>${job?.step === s.id ? "Working…" : "Do it now"}</button>
-      ${s.valve ? `<label class="valve"><input type="checkbox" data-valve="${s.valve}" ${s.open ? "checked" : ""}>Autopilot may</label>`
-                : '<span class="soft" style="font-size:12px">Always allowed</span>'}
+      <div class="switch"><span><i class="dot"></i>${s.open ? (job?.step === s.id ? "Working" : "On") : "Stopped"}</span>
+        <button class="${s.open ? "halt" : "go"}" data-switch="${s.valve}" data-to="${s.open ? "" : "1"}" aria-label="${s.open ? "Stop" : "Resume"} ${esc(s.title)}">${s.open ? "Stop" : "Resume"}</button></div>
     </div>`).join(""));
 
   put("permissions", `<h2>Limits</h2>
@@ -256,6 +263,10 @@ document.addEventListener("click", async e => {
   if (b.id === "stop") return send("/api/stop", {});
   if (d.tab) { tab = d.tab; return render(); }
   if (d.step) return send("/api/run", {step: d.step});
+  if (d.switch) {
+    if (d.switch === "send" && d.to && !allowSubmitting()) return;
+    return send("/api/valve", {name: d.switch, value: !!d.to});
+  }
   if (d.write) return send("/api/run", {step: "write", apps: [Number(d.write)]});
   if (d.queue) return send("/api/item", {do: "queue", post: d.queue});
   if (d.do) {
@@ -274,6 +285,8 @@ document.addEventListener("click", async e => {
   }
 });
 
+const allowSubmitting = () => confirm("This lets Elastic Match submit real applications in your name, without asking each time. Continue?");
+
 document.addEventListener("change", async e => {
   const el = e.target, d = el.dataset;
   if (d.outcome && el.value) return send("/api/item", {do: "outcome", app: Number(d.outcome), stage: el.value});
@@ -284,8 +297,7 @@ document.addEventListener("change", async e => {
     name = "channels";
     value = [...document.querySelectorAll("[data-channel]:checked")].map(x => x.dataset.channel);
   } else return;
-  const allows = (name === "send" && value) || (d.channel && el.checked && S.valves.send);
-  if (allows && !confirm("This lets Elastic Match submit real applications in your name, without asking each time. Continue?")) {
+  if (d.channel && el.checked && S.valves.send && !allowSubmitting()) {
     el.checked = false;
     return;
   }
