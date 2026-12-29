@@ -122,6 +122,22 @@ def test_stopping_one_step_leaves_the_autopilot_running(env, monkeypatch):
     p.pause()
 
 
+def test_pausing_after_every_step_waits_for_the_person(env, monkeypatch):
+    monkeypatch.setattr(steps, "_sources", lambda ctx: ["greenhouse"])
+    monkeypatch.setattr(steps.fetch, "list_sources", lambda p: [])
+    fake = Fake()
+    p = make_pilot(env, fake)
+    p.valves.set("hold", True)
+    p.resume()
+    until(lambda: p.held == "find")
+    time.sleep(0.3)
+    assert "normalize" not in fake.ran and p.on is True
+    p.carry_on()
+    until(lambda: p.held == "sort")
+    p.pause()
+    assert p.held is None and p.on is False
+
+
 def test_a_person_takes_over_and_submit_needs_its_valve(env):
     p = make_pilot(env)
     p.announce_s = 30

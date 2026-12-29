@@ -21,7 +21,8 @@ from elastic_match import apply, db, fetch, rank
 
 SETTINGS = db.ROOT / "config" / "settings.toml"
 CHANNELS = ("greenhouse", "ashby")          # the forms elastic_match.submit can fill
-LOCAL_VALVES = {"find": True, "sort": True, "browser": False, "score": False, "write": False, "mail": False}
+LOCAL_VALVES = {"find": True, "sort": True, "browser": False, "score": False, "write": False, "mail": False,
+                "hold": False}                 # hold: pause after every step until the person continues
 LOCAL_NUMBERS = {"score_limit": 40}           # most jobs one pass scores: it spends the owner's subscription   # kept beside the database
 
 

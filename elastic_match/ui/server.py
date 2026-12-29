@@ -123,6 +123,8 @@ def post(app, route: str, body: dict) -> dict:
     p = app.pilot
     if route == "/api/autopilot":
         return p.resume() if body.get("on") else p.pause("Paused by you.")
+    if route == "/api/continue":
+        return p.carry_on()
     if route == "/api/run":
         return p.start(str(body.get("step")), [int(i) for i in body.get("apps", [])])
     if route == "/api/stop":

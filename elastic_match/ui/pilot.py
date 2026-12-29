@@ -102,6 +102,7 @@ class Pilot:
         self.job: dict | None = None            # the step running now
         self.next: str | None = None            # the step the cursor is heading for
         self.on = False
+        self.held: str | None = None            # the step that just finished, while the person checks it
         self.note = ""                          # why the autopilot stopped
         self._generation = 0                    # a new pass or a pause retires the old thread
         self._proc = None
@@ -121,7 +122,7 @@ class Pilot:
             if self.job:
                 job = {**self.job, "seconds": int(time.monotonic() - self.job["started"])}
                 del job["started"]
-            return {"on": self.on, "next": self.next, "note": self.note, "job": job, "feed": list(self.feed)[::-1],
+            return {"on": self.on, "held": self.held, "next": self.next, "note": self.note, "job": job, "feed": list(self.feed)[::-1],
                     "report": self.report}
 
     # --- a step ----------------------------------------------------------------------------
@@ -267,10 +268,27 @@ class Pilot:
         thread.start()
         return {"status": "ok", "thread": thread}
 
+    def carry_on(self) -> dict:
+        """The person has looked at the step that just finished."""
+        self.held = None
+        return {"status": "ok"}
+
+    def _hold(self, generation: int, step: steps.Step) -> None:
+        """With "pause after every step" on, wait here until the person continues, pauses or turns it off."""
+        with self.lock:
+            if not self._live(generation) or not self.valves.local()["hold"]:
+                return
+            self.held = step.id
+        while self._live(generation) and self.held and self.valves.local()["hold"]:
+            time.sleep(0.1)
+        with self.lock:
+            if self._live(generation):
+                self.held = None
+
     def pause(self, why: str = "Paused.") -> dict:
         with self.lock:
             if self.on:
-                self.on, self.next, self.note = False, None, why
+                self.on, self.next, self.held, self.note = False, None, None, why
                 self._generation += 1
         return {"status": "ok"}
 
@@ -338,6 +356,7 @@ class Pilot:
                         r["thread"].join()
                         if self._allowed(step):                        # one stopped midway starts afresh when resumed
                             self._tried[step.id] = (self._pending(step), time.monotonic())
+                        self._hold(generation, step)
                 if not ran:
                     self._show(generation, note="Nothing to do right now. Watching for new work.")
                     self._wait(generation, IDLE_S)
@@ -347,4 +366,4 @@ class Pilot:
         finally:
             with self.lock:
                 if generation == self._generation:
-                    self.on, self.next = False, None
+                    self.on, self.next, self.held = False, None, None

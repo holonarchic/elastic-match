@@ -72,6 +72,7 @@ a{color:var(--go)}
       <button id="stop" hidden>Stop everything</button>
     </div>
   </header>
+  <div id="holding" style="margin-top:10px"></div>
   <div class="card" id="now" hidden></div>
   <div id="steps"></div>
   <div class="card" id="permissions"></div>
@@ -121,6 +122,11 @@ function render() {
     put("now", `<b>${esc(job.title)}</b> <span class="soft">${esc(job.doing)} · ${job.seconds}s · started by ${esc(job.by)}</span>
       <div class="bar ${job.total <= 1 ? "wait" : ""}"><i style="width:${pct}%"></i></div>
       ${job.step === "send" ? sending(p.feed) : ""}`);
+  } else if (p.held) {
+    const done = S.steps.find(s => s.id === p.held);
+    put("now", `<div class="row" style="border:0;padding:0"><span class="what"><b>${esc(done.title)} is finished.</b>
+      <span class="soft">Paused so you can check it: ${esc(p.feed[0]?.text || "")}</span></span>
+      <button class="main" data-continue>Continue</button></div>`);
   } else put("now", `<span class="soft">${esc(p.on ? (p.note || "Autopilot is moving to the next step…") : p.note)}</span>`);
 
   put("steps", S.steps.map(s => `
@@ -140,6 +146,8 @@ function render() {
     <div class="row"><label class="what" for="score">Lowest fit score to pick on its own (0 to 100)</label><input id="score" data-number="min_score" type="number" min="0" max="100" value="${v.min_score}"></div>
     <div class="row"><span class="what">Also search LinkedIn, Indeed and Glassdoor (opens browser windows)</span>
       <label class="valve"><input type="checkbox" data-valve="browser" ${v.browser ? "checked" : ""}>Include</label></div>`);
+
+  put("holding", `<label class="valve"><input type="checkbox" data-valve="hold" ${v.hold ? "checked" : ""}>Pause after every step so I can check it</label>`);
 
   const stuck = S.applications.filter(a => a.state === "parked" && a.parked_reason === "missing_answer").length;
   $("needs").hidden = !S.codes.length && !stuck;
@@ -261,6 +269,7 @@ document.addEventListener("click", async e => {
   const d = b.dataset;
   if (b.id === "auto") return send("/api/autopilot", {on: !S.pilot.on});
   if (b.id === "stop") return send("/api/stop", {});
+  if ("continue" in d) return send("/api/continue", {});
   if (d.tab) { tab = d.tab; return render(); }
   if (d.step) return send("/api/run", {step: d.step});
   if (d.switch) {
