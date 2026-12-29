@@ -40,6 +40,7 @@ const cam = {x: 0, y: 0, s: .4, tx: 0, ty: 0, ts: .4};
 let S = null, cur = "watch", moving = null, follow = true, autoOpen = false, mine = null, cardOpen = null, asking = null;
 let startedAt = 0, quiet = 0, toastTimer = 0;
 
+const phone = () => innerWidth < 700;
 const mix = (a, b, k) => a + (b - a) * k;
 const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 const step = id => S.steps.find(s => s.id === id);
@@ -210,15 +211,15 @@ function toggle(id, on = !opened.has(id)) {
 function frame(ids, most = 1.15) {
   const us = ids.map(id => U[id]), a = Math.min(...us.map(u => u.x - u.w / 2)), b = Math.min(...us.map(u => u.y - u.h / 2));
   const c = Math.max(...us.map(u => u.x + u.w / 2)), d = Math.max(...us.map(u => u.y + u.h / 2));
-  const top = 122, low = innerWidth > 900 ? 146 : 118, side = innerWidth > 900 ? 46 : 18;
+  const top = phone() ? 92 : 122, low = innerWidth > 900 ? 146 : phone() ? 96 : 118, side = innerWidth > 900 ? 46 : 18;
   const H = Math.max(120, innerHeight - top - low), s = Math.max(.08, Math.min(most, (innerWidth - 2 * side) / (c - a), H / (d - b)));
   cam.ts = s; cam.tx = innerWidth / 2 - (a + c) / 2 * s; cam.ty = top + H / 2 - (b + d) / 2 * s;
 }
 const overview = () => frame([...SEQ, "b-aside", "b-you", "log"]);
 function aim() {
   const id = moving || cur, i = SEQ.indexOf(id);
-  if (id === "watch") return overview();
-  const around = innerWidth < 700 ? [id, SEQ[(i + 1) % SEQ.length]] : [SEQ[i - 1], id, SEQ[(i + 1) % SEQ.length]];
+  if (id === "watch") return phone() ? frame(["b-done", "watch", "find"], .8) : overview();     // everything is too small to read there
+  const around = phone() ? [id, SEQ[(i + 1) % SEQ.length]] : [SEQ[i - 1], id, SEQ[(i + 1) % SEQ.length]];
   frame(around.filter(k => U[k].y === U[id].y));
 }
 function camera(dt) {
@@ -350,7 +351,8 @@ function travel(f, now) {
 
 let last = performance.now();
 function tick(now) {
-  const dt = Math.min(60, now - last);
+  requestAnimationFrame(tick);         // first, so one bad frame can't stop the page from moving for good
+  const dt = Math.max(0, Math.min(60, now - last));       // the first frame can be stamped before this script ran
   last = now;
   grow(dt);
   camera(dt);
@@ -360,7 +362,6 @@ function tick(now) {
     e.firstChild.style.backgroundPosition = e.classList.contains("v") ? `0 ${o}px` : `${o}px 0`;
   });
   if (S?.pilot.job) $$(".sec").forEach(e => { e.textContent = span((Date.now() - startedAt) / 1000); });
-  requestAnimationFrame(tick);
 }
 function span(s) {
   s = Math.max(0, Math.round(s));
@@ -628,6 +629,8 @@ view.addEventListener("wheel", e => {
   if (e.ctrlKey || (!e.deltaX && Math.abs(y) >= 40)) zoomAt(e.clientX, e.clientY, Math.exp(-Math.max(-160, Math.min(160, y)) * (e.ctrlKey ? .01 : .0022)));
   else pan(-e.deltaX, -y);                                                          // two fingers on a trackpad
 }, {passive: false});
+// An app that shows this page inside itself takes over a drag unless the page claims it.
+view.addEventListener("touchmove", e => { if (e.cancelable && !(e.touches.length === 1 && e.target.closest(".wide .list, .report, .rows"))) e.preventDefault(); }, {passive: false});
 view.addEventListener("scroll", () => { view.scrollLeft = view.scrollTop = 0; });    // the browser scrolling to a focused control
 $("#map").addEventListener("pointerdown", e => {
   const r = $("#map").getBoundingClientRect(), [f, ox, oy] = mapScale();

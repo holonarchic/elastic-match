@@ -97,3 +97,6 @@ svg.g{width:34px;height:34px;flex:none;fill:none;stroke:currentColor;stroke-widt
 dialog{border:0;border-radius:24px;padding:24px 28px;max-width:440px;background:var(--m);color:var(--ink);box-shadow:0 24px 70px #1d222655;font-size:18px}dialog::backdrop{background:#1d222659}dialog form{display:flex;gap:14px;justify-content:flex-end;margin-top:20px}dialog button{border-radius:14px;padding:11px 20px;font-weight:600;box-shadow:var(--up2)}dialog button[value=yes]{background:var(--run);color:#fff}
 .lost #world{filter:grayscale(1);opacity:.5}
 @media(prefers-reduced-motion:reduce){.unknown .bar i,.unknown .dots i{animation:none}.unknown .bar i{width:100%!important}}
+@media(max-width:699px){#now{top:8px;padding:7px 18px 8px;min-width:calc(100vw - 20px);border-radius:18px}#now h1{font-size:20px}#now p{font-size:15px;min-height:19px;margin:1px 0 0}#now small{font-size:13px;min-height:17px}
+#dock{bottom:10px;gap:11px;padding:8px 13px}#dock .key{width:42px;height:42px}#dock .key.big{width:56px;height:56px}#zoom{right:8px;bottom:92px;padding:7px;gap:7px}#zoom .key{width:40px;height:40px}#hint{bottom:90px;left:10px;font-size:13px;max-width:calc(100vw - 90px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wide .list,.report{touch-action:pan-y}}
