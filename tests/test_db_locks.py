@@ -84,3 +84,22 @@ def test_legacy_database_is_adopted_after_the_rename(tmp_path, monkeypatch):
     assert conn.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == 1
     assert not (tmp_path / "autojob.db").exists()
     assert not db.adopt_legacy_db()
+
+
+def test_a_new_database_can_be_opened_by_several_at_once(tmp_path):
+    """Each one used to look for missing columns first and add them after, so two could add the same one."""
+    errs = []
+
+    def opener(path, gate):
+        gate.wait()
+        try:
+            db.connect(path).close()
+        except Exception as e:  # noqa: BLE001
+            errs.append(str(e))
+
+    for n in range(15):
+        gate = threading.Barrier(6)
+        ts = [threading.Thread(target=opener, args=(tmp_path / f"{n}.db", gate)) for _ in range(6)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+    assert not errs
