@@ -1,6 +1,6 @@
 # Comparing the agents
 
-Any of the three can score jobs (decision 39). This check shows whether they do it well enough, and whether a full session's limits hold (decision 38).
+Any of the three can score jobs (decision 40). This check shows whether they do it well enough, and whether a full session's limits hold (decision 38).
 
 ## Run it
 

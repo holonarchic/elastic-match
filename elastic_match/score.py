@@ -1,4 +1,4 @@
-"""Read postings with one of the owner's AI subscriptions, through elastic_match.ask (decision 39).
+"""Read postings with one of the owner's AI subscriptions, through elastic_match.ask (decision 40).
 
     python -m elastic_match.score extract [--limit 20] [--agent A]    # fields from pages code couldn't parse
     python -m elastic_match.score posts   [--limit 20] [--agent A]    # score hard-filtered posts for fit

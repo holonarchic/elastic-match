@@ -1,4 +1,4 @@
-"""Ask one of the owner's AI subscriptions a question from code, as if it were an API (decision 39).
+"""Ask one of the owner's AI subscriptions a question from code, as if it were an API (decision 40).
 
     from elastic_match import ask
     a = ask.ask("Which of these ...? Reply with JSON.", agent="codex")

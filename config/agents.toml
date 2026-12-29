@@ -12,7 +12,7 @@ claude = "sonnet"
 codex = ""
 antigravity = "pro"
 
-# The model asked through acpx (elastic_match.ask, decision 39). "" = the agent's own default. A name the agent
+# The model asked through acpx (elastic_match.ask, decision 40). "" = the agent's own default. A name the agent
 # doesn't offer makes the question fail.
 [models.ask]
 claude = "sonnet"

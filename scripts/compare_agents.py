@@ -48,7 +48,7 @@ def compare(agent: runner.Runner, posts: list[str], pulled: dict) -> dict:
         return r
 
     with closing(db.connect(path)) as conn:
-        r = score.score_posts(conn, len(posts), agent.id)            # as the control room does it (decision 39)
+        r = score.score_posts(conn, len(posts), agent.id)            # as the control room does it (decision 40)
         scores = {p: rank.current_score(conn, p) for p in posts}
     out["score"] = {"ok": r["status"] == "ok", "why": r.get("notes", ""), "model": r.get("model"),
                     "scored": sum(s is not None for s in scores.values()), "scores": scores}

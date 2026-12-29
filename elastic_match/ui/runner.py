@@ -1,6 +1,6 @@
 """Starting an agent for the steps that need one (decisions 36 and 38).
 
-Scoring asks through elastic_match.score instead (decision 39). These run an agent the owner has installed, on the owner's own
+Scoring asks through elastic_match.score instead (decision 40). These run an agent the owner has installed, on the owner's own
 sign-in. `[agent] runner` in config/settings.toml picks it. An agent runs only the steps it lists here; Claude
 Code does the others.
 

@@ -138,7 +138,7 @@ def _choosable(ctx: Ctx) -> int:
 
 
 def _score_commands(ctx: Ctx) -> list[list[str]]:
-    """Pages code couldn't parse are read first, so they can be scored in the same pass (elastic_match.score, decision 39)."""
+    """Pages code couldn't parse are read first, so they can be scored in the same pass (elastic_match.score, decision 40)."""
     limit = str(ctx.valves["score_limit"])
     pages = _count(ctx.conn, "SELECT COUNT(*) FROM posts WHERE stage = 'needs_extraction'")
     first = [["score", "extract", "--limit", limit], ["normalize"], ["dedupe"], ["tag"], ["rank", "filter"]] if pages else []
