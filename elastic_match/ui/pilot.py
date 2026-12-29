@@ -1,8 +1,10 @@
 """One job at a time, and the autopilot that presses the buttons.
 
-The autopilot makes one pass over the steps: announce the next one (the page moves its cursor there),
-wait long enough for the person to stop it, run it, move on. Each step is tried at most once per pass, so
-a step that fails or can't progress never loops. It stops the moment the person runs a step themselves.
+Once started, the autopilot keeps going until it is paused: announce the next step (the page moves its marker
+there), wait long enough for the person to stop it, run it, move on, and when nothing is left, watch for new
+work. A step is tried again only when the amount of work waiting for it has changed, its switch was turned
+back on, or its time to look again has come (REPEAT_S), so one that fails or can't progress never loops.
+Every step has its own switch: stopping one leaves the others running. Running a step yourself pauses it.
 """
 from __future__ import annotations
 
@@ -16,16 +18,19 @@ import time
 from collections import deque
 
 from elastic_match import db
-from elastic_match.ui import steps
+from elastic_match.ui import runner, steps
 
-ANNOUNCE_S = 1.8        # how long the cursor takes to reach a button before the step starts
+REPEAT_S = {"find": 24 * 3600, "mail": 3600}     # look outside again after this long, whatever is waiting
+IDLE_S = 2.0            # how often it looks for new work when there is none
+ANNOUNCE_S = 1.8        # how long the page's marker takes to reach a step before it starts
 
 
-def run_process(argv: list[str], on_start, on_line) -> tuple[int, str, str]:
+def run_process(argv: list[str], on_start, on_line, *, stdin: str | None = None, env: dict | None = None) -> tuple[int, str, str]:
     """Run a command; stderr lines are passed on as they come. Returns (exit code, stdout, stderr)."""
-    proc = subprocess.Popen(argv, cwd=db.ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    proc = subprocess.Popen(argv, cwd=db.ROOT, stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", errors="replace",
-                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8", **(env or {})})
     on_start(proc)
     err: list[str] = []
 
@@ -36,6 +41,12 @@ def run_process(argv: list[str], on_start, on_line) -> tuple[int, str, str]:
 
     t = threading.Thread(target=drain, daemon=True)
     t.start()
+    if stdin is not None:
+        try:
+            proc.stdin.write(stdin)
+            proc.stdin.close()
+        except OSError:         # it ended before reading; its exit code says why
+            pass
     out = proc.stdout.read()
     proc.wait()
     t.join(timeout=5)
@@ -66,8 +77,11 @@ def describe(cmd: list[str], data) -> str:
     status, name = d.get("status"), cmd[0]
     if name == "fetch":
         if status == "ok":
-            return f"{cmd[1]}: {d.get('new', 0)} new"
+            dropped = sum((d.get("dropped") or {}).values())
+            return f"{cmd[1]}: {d.get('new', 0)} new" + (f", {dropped} didn't fit your search" if dropped else "")
         return f"{cmd[1]}: {status or 'failed'}" + (f" ({d['notes']})" if d.get("notes") else "")
+    if name == "dedupe" and "canonical" in d:
+        return f"Sorted {d['checked']} job(s): {d['canonical']} kept, {d['duplicates']} duplicate(s) removed"
     if name == "apply":
         return f"Picked {d.get('queued', 0)} job(s)" if status == "ok" else f"Picking: {status}"
     if cmd[:2] == ["autoapply", "prepare"]:
@@ -82,19 +96,21 @@ def describe(cmd: list[str], data) -> str:
 
 
 class Pilot:
-    def __init__(self, db_path, valves: steps.Valves, profile: str, *, runner=run_process, announce_s: float = ANNOUNCE_S):
+    def __init__(self, db_path, valves: steps.Valves, profile: str, *, run=run_process, announce_s: float = ANNOUNCE_S):
         self.db_path, self.valves, self.profile = db_path, valves, profile
-        self.runner, self.announce_s = runner, announce_s
+        self.run, self.announce_s = run, announce_s
         self.lock = threading.RLock()
         self.feed: deque = deque(maxlen=60)
-        self.report: dict | None = None         # what Claude last said, as the terminal would show it
+        self.report: dict | None = None         # what an agent last said, as the terminal would show it
         self.job: dict | None = None            # the step running now
-        self.next: str | None = None            # the step the cursor is heading for
+        self.next: str | None = None            # the step the marker is heading for
         self.on = False
+        self.held: str | None = None            # the step that just finished, while the person checks it
         self.note = ""                          # why the autopilot stopped
         self._generation = 0                    # a new pass or a pause retires the old thread
         self._proc = None
         self._cancel = False
+        self._tried: dict[str, tuple[int, float]] = {}     # step -> (what was still waiting after it ran, when)
 
     def say(self, text: str, kind: str = "info") -> None:
         self.feed.append({"at": db.now(), "text": text, "kind": kind})
@@ -109,8 +125,14 @@ class Pilot:
             if self.job:
                 job = {**self.job, "seconds": int(time.monotonic() - self.job["started"])}
                 del job["started"]
-            return {"on": self.on, "next": self.next, "note": self.note, "job": job, "feed": list(self.feed)[::-1],
-                    "report": self.report}
+            return {"on": self.on, "held": self.held, "next": self.next, "note": self.note, "job": job, "feed": list(self.feed)[::-1],
+                    "report": self.report, "again": self._again()}
+
+    def _again(self) -> int | None:
+        """Seconds until the autopilot searches for jobs again by itself."""
+        if not self.on or "find" not in self._tried or not self.valves.local()["find"]:
+            return None
+        return max(0, int(REPEAT_S["find"] - (time.monotonic() - self._tried["find"][1])))
 
     # --- a step ----------------------------------------------------------------------------
 
@@ -125,9 +147,9 @@ class Pilot:
             if self.job:
                 return {"status": "busy", "notes": f"'{self.job['title']}' is still running"}
             if step.id == "send" and not self.valves.read()["send"]:
-                return {"status": "closed", "notes": "Open the Submit valve first"}
+                return {"status": "closed", "notes": "Switch Submit on first"}
             self.job = {"step": step.id, "title": step.title, "by": by, "started": time.monotonic(),
-                        "done": 0, "total": 0, "doing": ""}
+                        "done": 0, "total": 0, "doing": "", "part": None, "waiting": 0}
             self._cancel = False
         thread = threading.Thread(target=self._run, args=(step, app_ids), daemon=True)
         thread.start()
@@ -138,20 +160,21 @@ class Pilot:
             conn = db.connect(self.db_path)
             try:
                 ctx = self.context(conn, app_ids)
+                self.job["waiting"] = step.pending(ctx)
                 if step.prompt:
-                    self._claude(step, ctx)
+                    self._agent(step, ctx)
                 else:
                     self._commands(step, ctx)
             finally:
                 conn.close()
         except Exception as e:  # noqa: BLE001 - shown in the feed; the page stays up
-            self.say(f"{step.title} failed: {type(e).__name__}", "bad")
+            self.say(f"{step.title} failed: {e if isinstance(e, runner.UnknownRunner) else type(e).__name__}", "bad")
             db.write_log("ui", step.id, repr(e))
         finally:
             with self.lock:
                 self.job = None
 
-    def _exec(self, argv: list[str]):
+    def _exec(self, argv: list[str], **kw):
         def started(proc):
             self._proc = proc
 
@@ -160,7 +183,7 @@ class Pilot:
                 self.say(text.removeprefix("[autoapply] "), "you")
 
         try:
-            return self.runner(argv, started, line)
+            return self.run(argv, started, line, **kw)
         finally:
             self._proc = None
 
@@ -170,7 +193,7 @@ class Pilot:
         for n, cmd in enumerate(commands):
             if self._cancel:
                 return
-            self.job["doing"] = cmd[1] if cmd[0] == "fetch" else " ".join(cmd[:2])
+            self.job.update(part=n, doing=("Asking " if cmd[0] == "fetch" else "") + steps.part(cmd)[0])
             extra = ["--db", str(self.db_path)] if self.db_path else []
             code, out, err = self._exec([sys.executable, "-m", f"elastic_match.{cmd[0]}", *cmd[1:], *extra])
             data = last_json(out)
@@ -178,26 +201,30 @@ class Pilot:
             if code and data is None:
                 log = db.write_log("ui", step.id, err or out)
                 self.say(f"{' '.join(cmd[:2])} failed, details in {log}", "bad")
-            elif cmd[0] in ("fetch", "apply", "autoapply"):
+            elif cmd[0] in ("fetch", "dedupe", "apply", "autoapply"):
                 self.say(describe(cmd, data), "bad" if code else "info")
 
-    def _claude(self, step: steps.Step, ctx: steps.Ctx) -> None:
-        argv = steps.claude_command(*step.prompt(ctx))
-        if argv is None:
-            self.say(f"{step.title} needs Claude Code, which isn't installed", "bad")
+    def _agent(self, step: steps.Step, ctx: steps.Ctx) -> None:
+        agent = runner.for_step(step.id)
+        if not agent.installed():
+            self.say(f"{step.title} needs {agent.title}, which isn't installed", "bad")
             return
-        self.job.update(total=1, doing="Claude is working")
+        waiting = step.pending(ctx)
+        self.job.update(total=1, doing=f"{agent.title} is working")
         try:
-            code, out, err = self._exec(argv)
+            r = agent.run(step.id, step.prompt(ctx), self._exec, self.db_path)
         finally:
-            shutil.rmtree(db.ROOT / steps.SCRATCH, ignore_errors=True)    # it held answers and resume picks
+            shutil.rmtree(db.ROOT / runner.SCRATCH, ignore_errors=True)    # it held answers and resume picks
         self.job["done"] = 1
         if self._cancel:
             return
-        if code:
-            self.say(f"{step.title} failed, details in {db.write_log('ui', step.id, err or out)}", "bad")
+        if r.text:
+            self.report = {"step": step.id, "title": step.title, "at": db.now(), "text": r.text[:8000]}
+        if not r.ok:
+            self.say(f"{step.title} failed: {r.why}. Details in {db.write_log('ui', step.id, r.log)}", "bad")
+        elif step.id == "score" and waiting and step.pending(ctx) >= waiting:       # its word isn't enough
+            self.say(f"{step.title}: {agent.title} finished, but nothing was scored. See the report", "bad")
         else:
-            self.report = {"title": step.title, "at": db.now(), "text": out.strip()[:8000]}
             self.say(f"{step.title}: done, see the report")
 
     def stop_job(self) -> dict:
@@ -217,6 +244,26 @@ class Pilot:
             self.say(f"Stopped: {self.job['title']}")
             return {"status": "ok"}
 
+    def switch(self, name: str, value) -> None:
+        """Turn a valve. Closing a step's own valve while it runs stops that step; the others carry on."""
+        self.valves.set(name, value)
+        with self.lock:
+            step = next((s for s in steps.STEPS if s.valve == name), None)
+            if step is None:
+                return
+            if value:
+                self._tried.pop(step.id, None)
+                self.say(f"{step.title}: resumed")
+                return
+            self.say(f"{step.title}: stopped")
+            if self.job and self.job["step"] == step.id:
+                if step.id == "send":           # never killed mid-click, see stop_job
+                    self.say("Finishing the application it is on first")
+                    return
+                self._cancel = True
+                if self._proc is not None:
+                    kill_tree(self._proc)
+
     # --- the autopilot -----------------------------------------------------------------------
 
     def resume(self) -> dict:
@@ -224,16 +271,34 @@ class Pilot:
             if self.on:
                 return {"status": "ok"}
             self.on, self.note = True, ""
+            self._tried.clear()
             self._generation += 1
             generation = self._generation
         thread = threading.Thread(target=self._drive, args=(generation,), daemon=True)
         thread.start()
         return {"status": "ok", "thread": thread}
 
+    def carry_on(self) -> dict:
+        """The person has looked at the step that just finished."""
+        self.held = None
+        return {"status": "ok"}
+
+    def _hold(self, generation: int, step: steps.Step) -> None:
+        """With "pause after every step" on, wait here until the person continues, pauses or turns it off."""
+        with self.lock:
+            if not self._live(generation) or not self.valves.local()["hold"]:
+                return
+            self.held = step.id
+        while self._live(generation) and self.held and self.valves.local()["hold"]:
+            time.sleep(0.1)
+        with self.lock:
+            if self._live(generation):
+                self.held = None
+
     def pause(self, why: str = "Paused.") -> dict:
         with self.lock:
             if self.on:
-                self.on, self.next, self.note = False, None, why
+                self.on, self.next, self.held, self.note = False, None, None, why
                 self._generation += 1
         return {"status": "ok"}
 
@@ -256,30 +321,59 @@ class Pilot:
             time.sleep(min(0.1, seconds))
         return self._live(generation)
 
+    def _show(self, generation: int, *, next: str | None = None, note: str = "") -> bool:
+        """What the page says, unless a pause got there first."""
+        with self.lock:
+            if self._live(generation):
+                self.next, self.note = next, note
+                return True
+            return False
+
+    def _due(self, step: steps.Step) -> bool:
+        waiting = self._pending(step)
+        if not waiting or not self._allowed(step):
+            return False
+        left, at = self._tried.get(step.id, (None, 0.0))
+        if left is None:
+            return True
+        repeat = REPEAT_S.get(step.id)
+        if repeat and time.monotonic() - at >= repeat:
+            return True
+        return step.id != "find" and waiting != left      # what waits for "find" is sites, not work
+
     def _drive(self, generation: int) -> None:
         try:
-            for step in steps.STEPS:
-                while self.job and self._live(generation):        # something the person started
-                    time.sleep(0.2)
-                if not self._live(generation):
-                    return
-                if not self._allowed(step) or not self._pending(step):
-                    continue
-                self.next = step.id
-                if not self._wait(generation, self.announce_s):
-                    return
-                if not self._allowed(step):                        # closed while the cursor was on its way
-                    continue
-                r = self.start(step.id, by="autopilot")
-                self.next = None
-                if r["status"] == "ok":
-                    r["thread"].join()
-            if self._live(generation):
-                self.note = "Done for now."
+            while self._live(generation):
+                ran = False
+                for step in steps.STEPS:
+                    while self.job and self._live(generation):        # something the person started
+                        time.sleep(0.2)
+                    if not self._live(generation):
+                        return
+                    if not self._due(step):
+                        continue
+                    if not self._show(generation, next=step.id):
+                        return
+                    if not self._wait(generation, self.announce_s):
+                        return
+                    if not self._allowed(step):                        # stopped while the marker was on its way
+                        self.next = None
+                        continue
+                    r = self.start(step.id, by="autopilot")
+                    self.next = None
+                    if r["status"] == "ok":
+                        ran = True
+                        r["thread"].join()
+                        if self._allowed(step):                        # one stopped midway starts afresh when resumed
+                            self._tried[step.id] = (self._pending(step), time.monotonic())
+                        self._hold(generation, step)
+                if not ran:
+                    self._show(generation, note="Nothing to do right now. Watching for new work.")
+                    self._wait(generation, IDLE_S)
         except Exception as e:  # noqa: BLE001
             self.note = f"Stopped on an error ({type(e).__name__})."
             db.write_log("ui", "pilot", repr(e))
         finally:
             with self.lock:
                 if generation == self._generation:
-                    self.on, self.next = False, None
+                    self.on, self.next, self.held = False, None, None

@@ -1,5 +1,6 @@
 """The generated agent files match their shared sources (decision 37)."""
 import importlib.util
+import json
 import re
 import shutil
 import tomllib
@@ -98,3 +99,14 @@ def test_all_rules_are_in_the_shared_file():
     logged = set(re.findall(r"^\| (\d+) \|", (ROOT / "docs/decisions.md").read_text(encoding="utf-8"), re.M))
     listed = set(re.findall(r"^(\d+)\. ", (ROOT / "AGENTS.md").read_text(encoding="utf-8"), re.M))
     assert logged <= listed
+
+
+def test_mail_server_is_written_once_it_has_an_address(copy):
+    assert not (ROOT / ".codex/config.toml").exists() or tomllib.loads((ROOT / "config/agents.toml").read_text(encoding="utf-8"))["mail"]["url"]
+    cfg = copy / "config/agents.toml"
+    cfg.write_text(re.sub(r'(?m)^url = ".*"$', 'url = "https://mail.example/mcp"', cfg.read_text(encoding="utf-8")), encoding="utf-8")
+    assert sync.main([], copy) == 0
+    server = tomllib.loads((copy / ".codex/config.toml").read_text(encoding="utf-8"))["mcp_servers"]["jobs-gmail"]
+    other = json.loads((copy / ".agents/mcp_config.json").read_text(encoding="utf-8"))["mcpServers"]["jobs-gmail"]
+    assert server["url"] == other["serverUrl"] == "https://mail.example/mcp"
+    assert server["enabled_tools"] == other["enabledTools"] and not any("send" in t for t in server["enabled_tools"])

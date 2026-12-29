@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import sqlite3
 import sys
@@ -18,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
-DB_PATH = DATA / "elastic-match.db"
+DB_PATH = Path(os.environ.get("ELASTIC_MATCH_DB") or DATA / "elastic-match.db")     # the variable: runs on a copy
 LEGACY_DB_PATH = DATA / "autojob.db"     # the file's name before the project was renamed (2026-12-13)
 LOGS = DATA / "logs"
 
@@ -189,8 +190,8 @@ def now() -> str:
 
 
 def use_input(path: str | None) -> None:
-    """`--input FILE` for the commands that take JSON on stdin: a background Claude session is refused
-    heredocs holding JSON, so it writes a file under data/agent-io/ instead (decision 36)."""
+    """`--input FILE` for the commands that take JSON on stdin: some agents refuse
+    heredocs holding JSON, so they write a file under data/agent-io/ instead (decision 36)."""
     if path:
         sys.stdin = open(path, encoding="utf-8-sig")  # noqa: SIM115 - read to the end of the process
 
@@ -258,7 +259,7 @@ def adopt_legacy_db() -> bool:
 def connect(path: Path | str | None = None, *, timeout: float = BUSY_TIMEOUT) -> sqlite3.Connection:
     path = Path(path) if path else DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path == DB_PATH:
+    if path == DB_PATH and "ELASTIC_MATCH_DB" not in os.environ:
         adopt_legacy_db()
     conn = sqlite3.connect(path, timeout=timeout, factory=Connection)
     conn.row_factory = sqlite3.Row
@@ -283,12 +284,20 @@ _ADDED = {"posts": ("city TEXT", "region TEXT", "country TEXT", "locations TEXT"
                            "evidence TEXT")}                          # screenshot of the confirmation, under data/
 
 
-def _migrate(conn) -> None:
+def _missing(conn) -> list[tuple[str, str]]:
+    out = []
     for table, cols in _ADDED.items():
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
-        for col in cols:
-            if col.split()[0] not in have:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+        out += [(table, col) for col in cols if col.split()[0] not in have]
+    return out
+
+
+def _migrate(conn) -> None:
+    if not _missing(conn):
+        return
+    conn.execute("BEGIN IMMEDIATE")             # then look again: another process may have just added them
+    for table, col in _missing(conn):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
 
 
 def post_id(source: str, source_job_id: str) -> str:

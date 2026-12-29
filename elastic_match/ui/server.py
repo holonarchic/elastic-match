@@ -20,10 +20,22 @@ import yaml
 
 from elastic_match import answers, apply, autoapply, codes, db, rank, status
 from elastic_match.ui import pilot as pilot_mod
-from elastic_match.ui import steps
+from elastic_match.ui import flow, runner, steps
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_BODY = 200_000
+FILES = {f"/{name}": (Path(__file__).with_name("static") / name, kind) for name, kind in (
+    ("room.css", "text/css"), ("room.js", "text/javascript"),
+    *((f"source-sans-3-{w}.woff2", "font/woff2") for w in (400, 600, 700)))}       # nothing private: no token needed
+
+
+def measure(job: dict, step: dict, valves: dict) -> None:
+    """How far a step is, by the jobs that have left its bucket, when its own commands don't say."""
+    if job["step"] in ("score", "check", "write", "send") and job["waiting"]:
+        job["total"] = min(job["waiting"], valves["score_limit"]) if job["step"] == "score" else job["waiting"]
+        job["done"] = max(0, min(job["total"], job["waiting"] - step["pending"]))
+    elif job["total"] <= 1:
+        job["total"] = 0            # no telling: the page shows it working, without a length
 
 
 def snapshot(app) -> dict:
@@ -32,19 +44,16 @@ def snapshot(app) -> dict:
         ctx = app.pilot.context(conn)
         cards = []
         for s in steps.STEPS:
-            cards.append({"id": s.id, "title": s.title, "help": s.help, "valve": s.valve,
+            agent = runner.title(s.id) if s.prompt else ""
+            cards.append({"id": s.id, "title": s.title, "help": s.help.format(agent=agent), "valve": s.valve,
                           "open": s.valve is None or bool(ctx.valves[s.valve]), "pending": s.pending(ctx),
-                          "ai": s.prompt is not None})
-        by_stage = {r[0]: r[1] for r in conn.execute("SELECT stage, COUNT(*) FROM posts GROUP BY stage")}
-        apps = apply.listing(conn, limit=200)
-        channels = {r["id"]: r["channel"] for r in conn.execute("SELECT id, channel FROM applications")}
-        for a in apps:
-            a["channel"] = channels.get(a["app_id"])
-            a["has_resume"] = bool(a.pop("resume"))
+                          "ai": s.prompt is not None, "parts": steps.parts(s, ctx)})
+        state = app.pilot.state()
+        if job := state["job"]:
+            measure(job, next(c for c in cards if c["id"] == job["step"]), ctx.valves)
         funnel = status.funnel(conn, app.pilot.profile)
-        return {"profile": app.pilot.profile, "valves": ctx.valves, "steps": cards, "pilot": app.pilot.state(),
-                "found": sum(by_stage.values()), "jobs": rank.top(conn, app.pilot.profile, 30), "applications": apps,
-                "codes": codes.waiting(conn), "totals": funnel["overall"], "brand": rank.brand_version() is not None}
+        return {"profile": app.pilot.profile, "valves": ctx.valves, "steps": cards, "pilot": state,
+                "flow": flow.buckets(conn), "totals": funnel["overall"], "brand": rank.brand_version() is not None}
     finally:
         conn.close()
 
@@ -122,12 +131,14 @@ def post(app, route: str, body: dict) -> dict:
     p = app.pilot
     if route == "/api/autopilot":
         return p.resume() if body.get("on") else p.pause("Paused by you.")
+    if route == "/api/continue":
+        return p.carry_on()
     if route == "/api/run":
         return p.start(str(body.get("step")), [int(i) for i in body.get("apps", [])])
     if route == "/api/stop":
         return p.stop_job()
     if route == "/api/valve":
-        p.valves.set(str(body.get("name")), body.get("value"))
+        p.switch(str(body.get("name")), body.get("value"))
         return {"status": "ok"}
     if route == "/api/item":
         return item_action(app, body)
@@ -185,6 +196,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"status": "forbidden"}, 403)
         if url.path == "/":
             return self.send(200, PAGE.read_text(encoding="utf-8").replace("__TOKEN__", app.token).encode(), "text/html")
+        if url.path in FILES:
+            path, kind = FILES[url.path]
+            return self.send(200, path.read_bytes(), kind)
         token = self.headers.get("X-Token") or query.get("t", [""])[0]
         if not secrets.compare_digest(token.encode(), app.token.encode()):
             return self.reply({"status": "forbidden"}, 403)

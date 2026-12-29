@@ -110,3 +110,9 @@ access = "code"
 status = "passed"              # probe 2026-12-13; decision 7 both (ATS links -> board registry, rest direct), owner-confirmed
 role = "feed"
 skill = "source-yc-jobs"
+
+# Made-up jobs for a practice run (scripts/practice.py). No shipped profile uses it.
+[practice]
+access = "code"
+status = "passed"
+role = "feed"
