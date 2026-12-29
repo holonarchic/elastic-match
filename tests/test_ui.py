@@ -178,9 +178,18 @@ def test_what_the_agent_says_is_kept_as_the_report(installed):
 def test_a_score_run_that_scored_nothing_is_not_called_done(installed):
     installed[2].execute("UPDATE posts SET stage = 'needs_extraction'")
     installed[2].commit()
-    p = make_pilot(installed, lambda *a, **kw: (0, "All done!", ""))
+    ran = []
+
+    def run(argv, on_start, on_line, **kw):
+        ran.append(argv[2:])
+        failed = {"status": "failed", "posts": 1, "saved": 0, "notes": "acpx isn't installed: run npm install -g acpx"}
+        return (1, json.dumps(failed), "") if argv[2].endswith(".score") else (0, "{}", "")
+
+    p = make_pilot(installed, run)
     p.start("score")["thread"].join(10)
-    assert "nothing was scored" in p.feed[-1]["text"] and p.feed[-1]["kind"] == "bad"
+    assert [c[:2] for c in ran] == [["elastic_match.score", "extract"], ["elastic_match.normalize", "--db"], ["elastic_match.dedupe", "--db"],
+                                    ["elastic_match.tag", "--db"], ["elastic_match.rank", "filter"], ["elastic_match.score", "posts"]]
+    assert p.feed[-1]["text"] == "Scored 0 of 1 job(s). Acpx isn't installed: run npm install -g acpx" and p.feed[-1]["kind"] == "bad"
 
 
 def test_other_agents_score_and_claude_does_the_rest(installed):
@@ -196,8 +205,8 @@ def test_an_agent_that_is_missing_is_said_so(installed, monkeypatch):
     monkeypatch.setattr(runner.shutil, "which", lambda exe: None)
     use(installed, "codex")
     p = make_pilot(installed)
-    p.start("score")["thread"].join(10)
-    assert "needs Codex" in p.feed[-1]["text"]
+    p.start("mail")["thread"].join(10)
+    assert "needs Claude" in p.feed[-1]["text"]
 
 
 def test_a_process_gets_its_prompt_and_environment():

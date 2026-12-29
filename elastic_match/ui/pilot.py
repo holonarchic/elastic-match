@@ -75,6 +75,11 @@ def describe(cmd: list[str], data) -> str:
         if status == "ok":
             return f"{cmd[1]}: {d.get('new', 0)} new"
         return f"{cmd[1]}: {status or 'failed'}" + (f" ({d['notes']})" if d.get("notes") else "")
+    if name == "score":
+        what = "Read" if cmd[1] == "extract" else "Scored"
+        done = f"{what} {d.get('saved', 0)} of {d.get('posts', 0)} job(s)" if "posts" in d else (
+            "Scoring needs your background first: brand/inventory.md is missing" if status == "no_brand" else f"{what} nothing")
+        return done + (f". {d['notes'][:1].upper()}{d['notes'][1:]}" if d.get("notes") else "")
     if name == "apply":
         return f"Picked {d.get('queued', 0)} job(s)" if status == "ok" else f"Picking: {status}"
     if cmd[:2] == ["autoapply", "prepare"]:
@@ -185,15 +190,15 @@ class Pilot:
             if code and data is None:
                 log = db.write_log("ui", step.id, err or out)
                 self.say(f"{' '.join(cmd[:2])} failed, details in {log}", "bad")
-            elif cmd[0] in ("fetch", "apply", "autoapply"):
-                self.say(describe(cmd, data), "bad" if code else "info")
+            elif cmd[0] in ("fetch", "score", "apply", "autoapply"):
+                short = cmd[0] == "score" and (data or {}).get("status") != "ok"        # some or all weren't scored
+                self.say(describe(cmd, data), "bad" if code or short else "info")
 
     def _agent(self, step: steps.Step, ctx: steps.Ctx) -> None:
         agent = runner.for_step(step.id)
         if not agent.installed():
             self.say(f"{step.title} needs {agent.title}, which isn't installed", "bad")
             return
-        waiting = step.pending(ctx)
         self.job.update(total=1, doing=f"{agent.title} is working")
         try:
             r = agent.run(step.id, step.prompt(ctx), self._exec, self.db_path)
@@ -206,8 +211,6 @@ class Pilot:
             self.report = {"title": step.title, "at": db.now(), "text": r.text[:8000]}
         if not r.ok:
             self.say(f"{step.title} failed: {r.why}. Details in {db.write_log('ui', step.id, r.log)}", "bad")
-        elif step.id == "score" and waiting and step.pending(ctx) >= waiting:       # its word isn't enough
-            self.say(f"{step.title}: {agent.title} finished, but nothing was scored. See the report", "bad")
         else:
             self.say(f"{step.title}: done, see the report")
 

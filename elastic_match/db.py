@@ -284,12 +284,20 @@ _ADDED = {"posts": ("city TEXT", "region TEXT", "country TEXT", "locations TEXT"
                            "evidence TEXT")}                          # screenshot of the confirmation, under data/
 
 
-def _migrate(conn) -> None:
+def _missing(conn) -> list[tuple[str, str]]:
+    out = []
     for table, cols in _ADDED.items():
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
-        for col in cols:
-            if col.split()[0] not in have:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+        out += [(table, col) for col in cols if col.split()[0] not in have]
+    return out
+
+
+def _migrate(conn) -> None:
+    if not _missing(conn):
+        return
+    conn.execute("BEGIN IMMEDIATE")             # then look again: another process may have just added them
+    for table, col in _missing(conn):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
 
 
 def post_id(source: str, source_job_id: str) -> str:
